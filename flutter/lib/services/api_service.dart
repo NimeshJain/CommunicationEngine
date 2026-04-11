@@ -40,6 +40,8 @@ class ApiService extends ChangeNotifier {
     }
   }
 
+  // ── Campaign endpoints ─────────────────────────────────────────────────
+
   Future<CampaignResponse> createCampaign(CampaignRequest req) async {
     try {
       final response = await _client.post(
@@ -110,6 +112,51 @@ class ApiService extends ChangeNotifier {
       );
       _checkResponse(response);
       return jsonDecode(response.body) as Map<String, dynamic>;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  // ── Segment estimate (pre-flight check) ────────────────────────────────
+
+  /// Estimate the eligible customer pool for given filters without launching
+  /// a campaign. Call this as a pre-flight check before [createCampaign].
+  Future<SegmentEstimate> estimateSegment(SegmentFilters filters) async {
+    try {
+      final queryParams = <String, String>{};
+      final filterMap = filters.toJson();
+      filterMap.forEach((k, v) {
+        if (v != null) queryParams[k] = v.toString();
+      });
+
+      final uri = Uri.parse('$baseUrl/v1/segments/estimate')
+          .replace(queryParameters: queryParams.isEmpty ? null : queryParams);
+
+      final response = await _client.get(uri, headers: _headers);
+      _checkResponse(response);
+      return SegmentEstimate.fromJson(
+          jsonDecode(response.body) as Map<String, dynamic>);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  // ── Admin endpoints ────────────────────────────────────────────────────
+
+  /// Fetch current data-source adapter status, connectivity, and configuration.
+  Future<DataSourceStatus> getDataSourceStatus() async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/admin/datasource-status'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      return DataSourceStatus.fromJson(
+          jsonDecode(response.body) as Map<String, dynamic>);
     } on ApiException {
       rethrow;
     } catch (e) {

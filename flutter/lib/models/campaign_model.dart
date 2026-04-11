@@ -1,3 +1,7 @@
+// ============================================================
+// campaign_model.dart — NBFC Campaign Engine data models
+// ============================================================
+
 class SegmentFilters {
   final String? productType;
   final String? loanStatus;
@@ -5,7 +9,8 @@ class SegmentFilters {
   final String? geography;
   final String? branch;
   final String? riskGrade;
-  final Map<String, dynamic>? loanAmount;
+  final String? loanAmountMin;
+  final String? loanAmountMax;
   final String? customerType;
 
   SegmentFilters({
@@ -15,7 +20,8 @@ class SegmentFilters {
     this.geography,
     this.branch,
     this.riskGrade,
-    this.loanAmount,
+    this.loanAmountMin,
+    this.loanAmountMax,
     this.customerType,
   });
 
@@ -27,9 +33,18 @@ class SegmentFilters {
       geography: json['geography'] as String?,
       branch: json['branch'] as String?,
       riskGrade: json['risk_grade'] as String?,
-      loanAmount: json['loan_amount'] as Map<String, dynamic>?,
+      // The API accepts a range string "min-max"; split for UI convenience
+      loanAmountMin: _parseLoanAmountPart(json['loan_amount'] as String?, 0),
+      loanAmountMax: _parseLoanAmountPart(json['loan_amount'] as String?, 1),
       customerType: json['customer_type'] as String?,
     );
+  }
+
+  static String? _parseLoanAmountPart(String? range, int part) {
+    if (range == null) return null;
+    final parts = range.split('-');
+    if (parts.length != 2) return null;
+    return parts[part].trim();
   }
 
   Map<String, dynamic> toJson() {
@@ -40,9 +55,30 @@ class SegmentFilters {
     if (geography != null) map['geography'] = geography;
     if (branch != null) map['branch'] = branch;
     if (riskGrade != null) map['risk_grade'] = riskGrade;
-    if (loanAmount != null) map['loan_amount'] = loanAmount;
+    // Combine min/max into range string expected by the API
+    final min = loanAmountMin?.trim();
+    final max = loanAmountMax?.trim();
+    if (min != null && min.isNotEmpty && max != null && max.isNotEmpty) {
+      map['loan_amount'] = '$min-$max';
+    }
     if (customerType != null) map['customer_type'] = customerType;
     return map;
+  }
+
+  /// Returns a human-readable summary of applied filters.
+  String get summary {
+    final parts = <String>[];
+    if (productType != null) parts.add('Product: $productType');
+    if (loanStatus != null) parts.add('Status: $loanStatus');
+    if (dpdBucket != null) parts.add('DPD: $dpdBucket');
+    if (geography != null) parts.add('Geo: $geography');
+    if (branch != null) parts.add('Branch: $branch');
+    if (riskGrade != null) parts.add('Grade: $riskGrade');
+    if (loanAmountMin != null && loanAmountMax != null) {
+      parts.add('Amount: ₹$loanAmountMin–₹$loanAmountMax');
+    }
+    if (customerType != null) parts.add('Type: $customerType');
+    return parts.isEmpty ? 'All customers' : parts.join(' · ');
   }
 }
 
@@ -66,7 +102,7 @@ class ExecutionConfig {
   factory ExecutionConfig.fromJson(Map<String, dynamic> json) {
     return ExecutionConfig(
       sendTime: json['send_time'] as String?,
-      priority: json['priority'] as String? ?? 'medium',
+      priority: json['priority'] as String? ?? 'MEDIUM',
       throttlePerHour: (json['throttle_per_hour'] as num?)?.toInt() ?? 50000,
       retryAttempts: (json['retry_attempts'] as num?)?.toInt() ?? 2,
       retryIntervalMinutes: (json['retry_interval_minutes'] as num?)?.toInt() ?? 30,
@@ -271,5 +307,67 @@ class Campaign {
       'total_failed': totalFailed,
       'created_at': createdAt,
     };
+  }
+}
+
+/// Data-source adapter health model returned by GET /v1/admin/datasource-status
+class DataSourceStatus {
+  final String adapterType;
+  final bool connected;
+  final int estimatedTotalRecords;
+  final String? lastChecked;
+  final String? connectionError;
+  final Map<String, dynamic>? config;
+
+  DataSourceStatus({
+    required this.adapterType,
+    required this.connected,
+    required this.estimatedTotalRecords,
+    this.lastChecked,
+    this.connectionError,
+    this.config,
+  });
+
+  factory DataSourceStatus.fromJson(Map<String, dynamic> json) {
+    return DataSourceStatus(
+      adapterType: json['adapter_type'] as String? ?? 'unknown',
+      connected: json['connected'] as bool? ?? false,
+      estimatedTotalRecords:
+          (json['estimated_total_records'] as num?)?.toInt() ?? 0,
+      lastChecked: json['last_checked'] as String?,
+      connectionError: json['connection_error'] as String?,
+      config: json['config'] as Map<String, dynamic>?,
+    );
+  }
+}
+
+/// Result of GET /v1/segments/estimate
+class SegmentEstimate {
+  final int estimatedCount;
+  final String activeAdapter;
+  final Map<String, String> filtersApplied;
+  final bool preCheckPassed;
+  final String? warning;
+  final String timestamp;
+
+  SegmentEstimate({
+    required this.estimatedCount,
+    required this.activeAdapter,
+    required this.filtersApplied,
+    required this.preCheckPassed,
+    this.warning,
+    required this.timestamp,
+  });
+
+  factory SegmentEstimate.fromJson(Map<String, dynamic> json) {
+    final rawFilters = json['filters_applied'] as Map<String, dynamic>? ?? {};
+    return SegmentEstimate(
+      estimatedCount: (json['estimated_count'] as num?)?.toInt() ?? 0,
+      activeAdapter: json['active_adapter'] as String? ?? 'unknown',
+      filtersApplied: rawFilters.map((k, v) => MapEntry(k, v.toString())),
+      preCheckPassed: json['pre_check_passed'] as bool? ?? false,
+      warning: json['warning'] as String?,
+      timestamp: json['timestamp'] as String? ?? '',
+    );
   }
 }

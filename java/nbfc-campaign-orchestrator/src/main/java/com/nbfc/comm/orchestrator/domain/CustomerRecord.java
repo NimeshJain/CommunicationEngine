@@ -9,17 +9,17 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * Value object representing a customer row read from the Cassandra
- * {@code nbfc_customers} keyspace.
+ * Value object representing a customer row fetched from the configured data-source
+ * adapter (Cassandra, PostgreSQL, MySQL, Oracle, MongoDB or mock).
  *
- * <p>This is a plain POJO — it is NOT a Cassandra {@code @Table} entity.
- * Mapping from the Cassandra row to this record is done inside
- * {@link com.nbfc.comm.orchestrator.service.SegmentQueryService}.
+ * <p>This is a plain POJO — it is NOT bound to any persistence framework entity.
+ * Mapping from raw rows/documents to this record is done inside each
+ * {@link com.nbfc.comm.orchestrator.service.CustomerSegmentAdapter} implementation.
  *
  * <p>Consent flags ({@code smsConsent}, {@code whatsappConsent}, {@code emailConsent},
- * {@code pushConsent}) and the DND flag ({@code isDnd}) are checked in
- * {@link com.nbfc.comm.orchestrator.service.CampaignOrchestratorService} before a
- * {@link NotificationEvent} is emitted for each channel.
+ * {@code pushConsent}, {@code ivrConsent}) and the DND flag ({@code isDnd}) are
+ * checked in {@link com.nbfc.comm.orchestrator.service.CampaignOrchestratorService}
+ * before a {@link NotificationEvent} is emitted for each channel.
  */
 @Data
 @Builder
@@ -62,6 +62,9 @@ public class CustomerRecord {
 
     /** Whether the customer has opted in to push notifications. */
     private Boolean pushConsent;
+
+    /** Whether the customer has opted in to IVR (outbound call) communications. */
+    private Boolean ivrConsent;
 
     /**
      * Do Not Disturb flag — when {@code true} no channel is eligible regardless

@@ -248,6 +248,7 @@ public class CampaignOrchestratorService {
             case "whatsapp"  -> Boolean.TRUE.equals(customer.getWhatsappConsent());
             case "email"     -> Boolean.TRUE.equals(customer.getEmailConsent());
             case "push"      -> Boolean.TRUE.equals(customer.getPushConsent());
+            case "ivr"       -> Boolean.TRUE.equals(customer.getIvrConsent());
             default -> false;
         };
     }
@@ -255,12 +256,14 @@ public class CampaignOrchestratorService {
     private Map<String, String> toFilterMap(CampaignRequest.SegmentFilters filters) {
         Map<String, String> map = new HashMap<>();
         if (filters == null) return map;
-        if (filters.getProductType() != null) map.put("product_type", filters.getProductType());
-        if (filters.getLoanStatus()  != null) map.put("loan_status",  filters.getLoanStatus());
-        if (filters.getDpdBucket()   != null) map.put("dpd_bucket",   filters.getDpdBucket());
-        if (filters.getGeography()   != null) map.put("geography",    filters.getGeography());
-        if (filters.getBranch()      != null) map.put("branch",       filters.getBranch());
-        if (filters.getRiskGrade()   != null) map.put("risk_grade",   filters.getRiskGrade());
+        if (filters.getProductType()  != null) map.put("product_type",  filters.getProductType());
+        if (filters.getLoanStatus()   != null) map.put("loan_status",   filters.getLoanStatus());
+        if (filters.getDpdBucket()    != null) map.put("dpd_bucket",    filters.getDpdBucket());
+        if (filters.getGeography()    != null) map.put("geography",     filters.getGeography());
+        if (filters.getBranch()       != null) map.put("branch",        filters.getBranch());
+        if (filters.getRiskGrade()    != null) map.put("risk_grade",    filters.getRiskGrade());
+        if (filters.getLoanAmount()   != null) map.put("loan_amount",   filters.getLoanAmount());
+        if (filters.getCustomerType() != null) map.put("customer_type", filters.getCustomerType());
         return map;
     }
 }

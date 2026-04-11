@@ -81,7 +81,48 @@ kafka:
     outbound: comm.notification.outbound
     campaign-status: comm.campaign.status
 
-# SpringDoc / Swagger UI
+# ============================================================
+# Customer Segment Data Source Adapter
+# ============================================================
+# Switch the adapter below to connect to your source system.
+# Supported: mock | postgresql | mysql | oracle | mongodb | cassandra
+
+customer-segment:
+  adapter: mock           # Change to postgresql, mysql, oracle, mongodb, or cassandra
+  page-size: 10000
+  source:
+    # ── JDBC adapters (postgresql / mysql / oracle) ─────────
+    jdbc-url: jdbc:postgresql://localhost:5432/lms_db
+    username: lms_user
+    password: lms_pass
+    driver-class-name: org.postgresql.Driver
+    table-name: loan_accounts
+    column-mappings:
+      customerId:        customer_id
+      mobile:            mobile
+      email:             email
+      activeLoanId:      active_loan_id
+      emiAmount:         emi_amount
+      nextDueDate:       next_due_date
+      outstandingAmount: outstanding_amount
+      currentDpd:        current_dpd
+      smsConsent:        sms_consent
+      whatsappConsent:   wa_consent
+      emailConsent:      email_consent
+      ivrConsent:        ivr_consent
+      pushConsent:       push_consent
+      isDnd:             is_dnd
+      riskGrade:         risk_grade
+      branchCode:        branch_code
+      productType:       product_type
+      loanStatus:        loan_status
+      geography:         geography
+    # ── MongoDB adapter ──────────────────────────────────────
+    mongo-uri: mongodb://localhost:27017
+    mongo-database: lms
+    mongo-collection: customers
+
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html

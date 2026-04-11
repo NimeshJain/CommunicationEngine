@@ -5,6 +5,7 @@ import com.nbfc.comm.orchestrator.service.CustomerSegmentAdapter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * In-memory deterministic mock adapter — active by default for local development.
@@ -47,21 +49,71 @@ public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
     @Override
     public int estimateSegmentSize(Map<String, String> filters) {
         log.debug("[MOCK] Estimating segment size for filters={}", filters);
-        return MOCK_TOTAL;
+        return (int) buildMockCustomers().stream().filter(c -> matchesFilters(c, filters)).count();
     }
 
     @Override
     public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
         log.debug("[MOCK] Fetching customers page={} pageSize={} filters={}", page, pageSize, filters);
 
-        List<CustomerRecord> all = buildMockCustomers();
+        List<CustomerRecord> all = buildMockCustomers().stream()
+                .filter(c -> matchesFilters(c, filters))
+                .collect(Collectors.toList());
 
         int fromIndex = page * pageSize;
-        if (fromIndex >= all.size()) {
-            return List.of();
-        }
+        if (fromIndex >= all.size()) return List.of();
         int toIndex = Math.min(fromIndex + pageSize, all.size());
         return new ArrayList<>(all.subList(fromIndex, toIndex));
+    }
+
+    // -----------------------------------------------------------------------
+    // In-memory filter matching
+    // -----------------------------------------------------------------------
+
+    private boolean matchesFilters(CustomerRecord c, Map<String, String> filters) {
+        if (filters == null || filters.isEmpty()) return true;
+        for (Map.Entry<String, String> entry : filters.entrySet()) {
+            String key = entry.getKey();
+            String value = entry.getValue();
+            if (!StringUtils.hasText(value)) continue;
+            boolean match = switch (key) {
+                case "product_type" -> value.equalsIgnoreCase(c.getProductType());
+                case "loan_status"  -> value.equalsIgnoreCase(c.getLoanStatus());
+                case "geography"    -> value.equalsIgnoreCase(c.getGeography());
+                case "branch"       -> value.equalsIgnoreCase(c.getBranchCode());
+                case "risk_grade"   -> value.equalsIgnoreCase(c.getRiskGrade());
+                case "dpd_bucket"   -> matchesDpd(c.getCurrentDpd(), value);
+                case "loan_amount"  -> matchesLoanAmount(c.getOutstandingAmount(), value);
+                default -> true; // unknown filters are ignored
+            };
+            if (!match) return false;
+        }
+        return true;
+    }
+
+    private boolean matchesDpd(Integer dpd, String bucket) {
+        if (dpd == null) return false;
+        return switch (bucket) {
+            case "0"     -> dpd == 0;
+            case "1-30"  -> dpd >= 1  && dpd <= 30;
+            case "31-60" -> dpd >= 31 && dpd <= 60;
+            case "61-90" -> dpd >= 61 && dpd <= 90;
+            case "90+"   -> dpd > 90;
+            default -> true;
+        };
+    }
+
+    private boolean matchesLoanAmount(BigDecimal amount, String range) {
+        if (amount == null) return false;
+        String[] parts = range.split("-");
+        if (parts.length != 2) return true;
+        try {
+            BigDecimal min = new BigDecimal(parts[0].trim());
+            BigDecimal max = new BigDecimal(parts[1].trim());
+            return amount.compareTo(min) >= 0 && amount.compareTo(max) <= 0;
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 
     private List<CustomerRecord> buildMockCustomers() {
@@ -84,6 +136,7 @@ public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
             boolean whatsappConsent = !isDnd && (i % 3 != 0);
             boolean emailConsent    = !isDnd && (i % 10 < 7);
             boolean pushConsent     = !isDnd && (i % 5 != 0);
+            boolean ivrConsent      = !isDnd && (i % 4 != 0);
 
             BigDecimal emiAmount      = BigDecimal.valueOf(5000 + (i * 1500L));
             BigDecimal outstandingAmt = BigDecimal.valueOf(100000 + (i * 25000L));
@@ -102,6 +155,7 @@ public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
                     .whatsappConsent(whatsappConsent)
                     .emailConsent(emailConsent)
                     .pushConsent(pushConsent)
+                    .ivrConsent(ivrConsent)
                     .isDnd(isDnd)
                     .deviceToken(pushConsent ? "FCM_TOKEN_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) : null)
                     .riskGrade(riskGrade)

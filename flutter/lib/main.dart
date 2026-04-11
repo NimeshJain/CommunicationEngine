@@ -3,10 +3,13 @@ import 'package:provider/provider.dart';
 
 import 'theme/app_theme.dart';
 import 'services/api_service.dart';
-import 'screens/dashboard_screen.dart';
+import 'screens/home_shell.dart';
 import 'screens/campaign_wizard_screen.dart';
 import 'screens/campaign_monitor_screen.dart';
 import 'screens/segment_builder_screen.dart';
+import 'screens/admin_datasource_screen.dart';
+import 'screens/settings_screen.dart';
+import 'screens/ivr_config_screen.dart';
 
 void main() {
   runApp(const NBFCCampaignApp());
@@ -29,10 +32,13 @@ class NBFCCampaignApp extends StatelessWidget {
         theme: AppTheme.lightTheme,
         initialRoute: '/',
         routes: {
-          '/': (context) => const DashboardScreen(),
-          '/campaign/new': (context) => const CampaignWizardScreen(),
-          '/campaign/monitor': (context) => const CampaignMonitorScreen(),
-          '/segment/builder': (context) => const SegmentBuilderScreen(),
+          '/':                   (context) => const HomeShell(),
+          '/campaign/new':       (context) => const CampaignWizardScreen(),
+          '/campaign/monitor':   (context) => const CampaignMonitorScreen(),
+          '/segment/builder':    (context) => const SegmentBuilderScreen(),
+          '/admin/datasource':   (context) => const AdminDataSourceScreen(),
+          '/admin/ivr':          (context) => const IvrConfigScreen(),
+          '/settings':           (context) => const SettingsScreen(),
         },
       ),
     );

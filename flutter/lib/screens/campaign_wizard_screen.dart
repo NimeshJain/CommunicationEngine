@@ -1,70 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/campaign_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 
+// ── Constants ────────────────────────────────────────────────────────────────
+
 const List<String> kTouchpoints = [
-  'welcome_onboarding',
-  'emi_reminder_3days',
-  'emi_reminder_1day',
-  'emi_due_today',
-  'emi_overdue_1day',
-  'emi_overdue_7days',
-  'emi_overdue_30days',
-  'emi_overdue_60days',
-  'emi_overdue_90days',
-  'loan_approval',
-  'loan_disbursement',
-  'loan_closure',
-  'noc_issued',
-  'statement_ready',
-  'insurance_renewal',
-  'kyc_expiry',
-  'feedback_request',
+  'EMI_REMINDER_7D', 'EMI_REMINDER_3D', 'EMI_REMINDER_1D',
+  'EMI_DUE_TODAY', 'PAYMENT_RECEIVED', 'PAYMENT_FAILED',
+  'OVERDUE_1_7DPD', 'OVERDUE_8_30DPD', 'OVERDUE_31_90DPD',
+  'NPA_CLASSIFICATION', 'SETTLEMENT_OTS',
+  'PART_PREPAYMENT', 'INTEREST_CERT', 'INSURANCE_RENEWAL',
+  'RATE_CHANGE', 'FORECLOSURE_REQ', 'NOC_ISSUED',
 ];
 
-const List<String> kChannels = ['SMS', 'WhatsApp', 'Email', 'Push'];
+const List<String> kChannels = ['SMS', 'WhatsApp', 'Email', 'Push', 'IVR'];
 
 const List<String> kProductTypes = [
-  'All',
-  'Personal Loan',
-  'Home Loan',
-  'Auto Loan',
+  'All', 'HOME_LOAN', 'PERSONAL_LOAN', 'AUTO_LOAN', 'BUSINESS_LOAN', 'GOLD_LOAN'
 ];
 
-const List<String> kLoanStatuses = [
-  'All',
-  'Active',
-  'Closed',
-];
+const List<String> kLoanStatuses = ['All', 'ACTIVE', 'CLOSED', 'NPA'];
 
-const List<String> kDpdBuckets = [
-  '0 DPD',
-  '1-7 DPD',
-  '8-30 DPD',
-  '31-90 DPD',
-  'NPA',
-];
+const List<String> kDpdBuckets = ['0', '1-30', '31-60', '61-90', '90+'];
 
-const List<String> kPriorities = ['High', 'Medium', 'Low'];
+const List<String> kGeographies = ['All', 'NORTH', 'SOUTH', 'EAST', 'WEST'];
 
-const List<String> kLanguages = [
-  'English',
-  'Hindi',
-  'Tamil',
-  'Marathi',
-  'Bengali',
-];
+const List<String> kRiskGrades = ['All', 'A', 'B', 'C', 'D'];
+
+const List<String> kCustomerTypes = ['All', 'INDIVIDUAL', 'SME', 'CORPORATE'];
+
+const List<String> kPriorities = ['HIGH', 'MEDIUM', 'LOW'];
+
+const List<String> kLanguages = ['English', 'Hindi', 'Tamil', 'Marathi', 'Bengali'];
 
 const Map<String, String> kLanguageCodes = {
-  'English': 'en',
-  'Hindi': 'hi',
-  'Tamil': 'ta',
-  'Marathi': 'mr',
-  'Bengali': 'bn',
+  'English': 'en', 'Hindi': 'hi', 'Tamil': 'ta', 'Marathi': 'mr', 'Bengali': 'bn',
 };
+
+// ── Widget ────────────────────────────────────────────────────────────────────
 
 class CampaignWizardScreen extends StatefulWidget {
   const CampaignWizardScreen({super.key});
@@ -77,22 +54,34 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
   int _currentStep = 0;
   bool _isLoading = false;
 
-  // Step 1 — Segment Builder
+  // Pre-flight estimate state
+  int? _estimatedReach;
+  bool _preCheckPassed = false;
+  bool _estimating = false;
+  String? _preCheckWarning;
+
+  // ── Step 1: Segment ──────────────────────────────────────────────────────
   String? _selectedTouchpoint;
   final Set<String> _selectedChannels = {};
   String _selectedProductType = 'All';
   String _selectedLoanStatus = 'All';
   String? _selectedDpdBucket;
+  String? _selectedGeography;
+  String? _selectedRiskGrade;
+  String? _selectedCustomerType;
+  final _branchController = TextEditingController();
+  final _loanAmountMinController = TextEditingController();
+  final _loanAmountMaxController = TextEditingController();
 
-  // Step 2 — Execution Config
+  // ── Step 2: Execution ────────────────────────────────────────────────────
   bool _isImmediate = true;
   DateTime? _scheduledTime;
-  String _selectedPriority = 'Medium';
+  String _selectedPriority = 'MEDIUM';
   double _throttlePerHour = 50000;
   int _retryAttempts = 2;
   bool _dryRun = false;
 
-  // Step 3 — Review & Launch
+  // ── Step 3: Content / Meta ───────────────────────────────────────────────
   String _selectedLanguage = 'English';
   String _senderId = 'NBFCIN';
   String _campaignName = '';
@@ -106,32 +95,60 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
   void dispose() {
     _campaignNameController.dispose();
     _senderIdController.dispose();
+    _branchController.dispose();
+    _loanAmountMinController.dispose();
+    _loanAmountMaxController.dispose();
     super.dispose();
   }
 
+  SegmentFilters _buildFilters() => SegmentFilters(
+        productType: _selectedProductType == 'All' ? null : _selectedProductType,
+        loanStatus: _selectedLoanStatus == 'All' ? null : _selectedLoanStatus,
+        dpdBucket: _selectedDpdBucket,
+        geography: (_selectedGeography == null || _selectedGeography == 'All') ? null : _selectedGeography,
+        branch: _branchController.text.trim().isEmpty ? null : _branchController.text.trim(),
+        riskGrade: (_selectedRiskGrade == null || _selectedRiskGrade == 'All') ? null : _selectedRiskGrade,
+        loanAmountMin: _loanAmountMinController.text.trim().isEmpty ? null : _loanAmountMinController.text.trim(),
+        loanAmountMax: _loanAmountMaxController.text.trim().isEmpty ? null : _loanAmountMaxController.text.trim(),
+        customerType: (_selectedCustomerType == null || _selectedCustomerType == 'All') ? null : _selectedCustomerType,
+      );
+
+  // ── Pre-flight check ─────────────────────────────────────────────────────
+
+  Future<void> _runPreCheck() async {
+    setState(() { _estimating = true; _preCheckWarning = null; });
+    try {
+      final api = context.read<ApiService>();
+      final estimate = await api.estimateSegment(_buildFilters());
+      setState(() {
+        _estimatedReach = estimate.estimatedCount;
+        _preCheckPassed = estimate.preCheckPassed;
+        _preCheckWarning = estimate.warning;
+      });
+    } catch (e) {
+      setState(() {
+        _estimatedReach = null;
+        _preCheckPassed = false;
+        _preCheckWarning = 'Could not reach server: $e';
+      });
+    } finally {
+      setState(() => _estimating = false);
+    }
+  }
+
+  // ── Validation ───────────────────────────────────────────────────────────
+
   bool _validateStep1() {
-    if (_selectedTouchpoint == null) {
-      _showError('Please select a touchpoint.');
-      return false;
-    }
-    if (_selectedChannels.isEmpty) {
-      _showError('Please select at least one channel.');
-      return false;
-    }
+    if (_selectedTouchpoint == null) { _showError('Please select a touchpoint.'); return false; }
+    if (_selectedChannels.isEmpty) { _showError('Please select at least one channel.'); return false; }
     return true;
   }
 
-  bool _validateStep3() {
-    return _step3FormKey.currentState?.validate() ?? false;
-  }
+  bool _validateStep3() => _step3FormKey.currentState?.validate() ?? false;
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
-      ),
-    );
+        SnackBar(content: Text(message), backgroundColor: Colors.red));
   }
 
   void _onStepContinue() {
@@ -154,69 +171,47 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
     }
   }
 
+  // ── Launch ───────────────────────────────────────────────────────────────
+
   Future<void> _launchCampaign() async {
     _step3FormKey.currentState?.save();
-
     setState(() => _isLoading = true);
-
     try {
       final api = context.read<ApiService>();
-
-      final segmentFilters = SegmentFilters(
-        productType:
-            _selectedProductType == 'All' ? null : _selectedProductType,
-        loanStatus: _selectedLoanStatus == 'All' ? null : _selectedLoanStatus,
-        dpdBucket: _selectedDpdBucket,
-      );
-
-      final execution = ExecutionConfig(
-        sendTime: _isImmediate
-            ? null
-            : _scheduledTime?.toUtc().toIso8601String(),
-        priority: _selectedPriority.toLowerCase(),
-        throttlePerHour: _throttlePerHour.toInt(),
-        retryAttempts: _retryAttempts,
-        retryIntervalMinutes: 30,
-        expiryHours: 24,
-      );
-
-      final content = ContentConfig(
-        language: kLanguageCodes[_selectedLanguage] ?? 'en',
-        personalizationEnabled: true,
-        senderId: _senderId,
-      );
-
-      final meta = CampaignMeta(
-        campaignName: _campaignName,
-        dryRun: _dryRun,
-        initiatedBy: 'mobile_app',
-      );
-
       final request = CampaignRequest(
         touchpoint: _selectedTouchpoint!,
-        channels: _selectedChannels.toList(),
-        segmentFilters: segmentFilters,
-        execution: execution,
-        content: content,
-        meta: meta,
-      );
-
-      final response = await api.createCampaign(request);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _dryRun
-                ? 'Dry run successful! Campaign ID: ${response.campaignId}'
-                : 'Campaign launched! ID: ${response.campaignId}',
-          ),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 4),
+        channels: _selectedChannels.map((c) => c.toLowerCase()).toList(),
+        segmentFilters: _buildFilters(),
+        execution: ExecutionConfig(
+          sendTime: _isImmediate ? null : _scheduledTime?.toUtc().toIso8601String(),
+          priority: _selectedPriority,
+          throttlePerHour: _throttlePerHour.toInt(),
+          retryAttempts: _retryAttempts,
+          retryIntervalMinutes: 30,
+          expiryHours: 24,
+        ),
+        content: ContentConfig(
+          language: kLanguageCodes[_selectedLanguage] ?? 'en',
+          personalizationEnabled: true,
+          senderId: _senderId,
+        ),
+        meta: CampaignMeta(
+          campaignName: _campaignName,
+          dryRun: _dryRun,
+          initiatedBy: 'mobile_app',
         ),
       );
 
+      final response = await api.createCampaign(request);
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(_dryRun
+            ? 'Dry run OK! Campaign ID: ${response.campaignId}'
+            : 'Campaign launched! ID: ${response.campaignId}'),
+        backgroundColor: Colors.green,
+        duration: const Duration(seconds: 4),
+      ));
       Navigator.pop(context);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -229,12 +224,12 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
     }
   }
 
+  // ── Build ────────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('New Campaign'),
-      ),
+      appBar: AppBar(title: const Text('New Campaign')),
       body: Stack(
         children: [
           Stepper(
@@ -242,9 +237,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onStepContinue: _onStepContinue,
             onStepCancel: _onStepCancel,
             onStepTapped: (step) {
-              if (step < _currentStep) {
-                setState(() => _currentStep = step);
-              }
+              if (step < _currentStep) setState(() => _currentStep = step);
             },
             controlsBuilder: (context, details) {
               return Padding(
@@ -253,18 +246,14 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
                   children: [
                     ElevatedButton(
                       onPressed: _isLoading ? null : details.onStepContinue,
-                      child: Text(
-                        _currentStep == 2
-                            ? (_dryRun ? 'Run Dry Run' : 'Launch Campaign')
-                            : 'Continue',
-                      ),
+                      child: Text(_currentStep == 2
+                          ? (_dryRun ? 'Run Dry Run' : 'Launch Campaign')
+                          : 'Continue'),
                     ),
                     const SizedBox(width: 12),
                     TextButton(
                       onPressed: _isLoading ? null : details.onStepCancel,
-                      child: Text(
-                        _currentStep == 0 ? 'Cancel' : 'Back',
-                      ),
+                      child: Text(_currentStep == 0 ? 'Cancel' : 'Back'),
                     ),
                   ],
                 ),
@@ -275,18 +264,14 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
                 title: const Text('Segment Builder'),
                 subtitle: const Text('Define your audience'),
                 isActive: _currentStep >= 0,
-                state: _currentStep > 0
-                    ? StepState.complete
-                    : StepState.indexed,
+                state: _currentStep > 0 ? StepState.complete : StepState.indexed,
                 content: _buildStep1(),
               ),
               Step(
                 title: const Text('Execution Config'),
                 subtitle: const Text('Set delivery preferences'),
                 isActive: _currentStep >= 1,
-                state: _currentStep > 1
-                    ? StepState.complete
-                    : StepState.indexed,
+                state: _currentStep > 1 ? StepState.complete : StepState.indexed,
                 content: _buildStep2(),
               ),
               Step(
@@ -322,6 +307,8 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
     );
   }
 
+  // ── Step 1 ───────────────────────────────────────────────────────────────
+
   Widget _buildStep1() {
     return Form(
       key: _step1FormKey,
@@ -331,9 +318,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
           _SectionLabel('Touchpoint'),
           DropdownButtonFormField<String>(
             value: _selectedTouchpoint,
-            decoration: const InputDecoration(
-              hintText: 'Select touchpoint',
-            ),
+            decoration: const InputDecoration(hintText: 'Select touchpoint'),
             items: kTouchpoints
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                 .toList(),
@@ -342,8 +327,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
           const SizedBox(height: 20),
           _SectionLabel('Channels'),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 8, runSpacing: 8,
             children: kChannels.map((channel) {
               final selected = _selectedChannels.contains(channel);
               return FilterChip(
@@ -351,19 +335,15 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
                 selected: selected,
                 onSelected: (val) {
                   setState(() {
-                    if (val) {
-                      _selectedChannels.add(channel);
-                    } else {
-                      _selectedChannels.remove(channel);
-                    }
+                    if (val) _selectedChannels.add(channel);
+                    else _selectedChannels.remove(channel);
                   });
                 },
                 selectedColor: AppTheme.primaryColor.withOpacity(0.2),
                 checkmarkColor: AppTheme.primaryColor,
                 labelStyle: TextStyle(
                   color: selected ? AppTheme.primaryColor : null,
-                  fontWeight:
-                      selected ? FontWeight.w600 : FontWeight.normal,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
                 ),
               );
             }).toList(),
@@ -372,71 +352,110 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
           _SectionLabel('Product Type'),
           DropdownButtonFormField<String>(
             value: _selectedProductType,
-            decoration: const InputDecoration(
-              hintText: 'Select product type',
-            ),
+            decoration: const InputDecoration(hintText: 'Select product type'),
             items: kProductTypes
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                 .toList(),
-            onChanged: (val) =>
-                setState(() => _selectedProductType = val ?? 'All'),
+            onChanged: (val) => setState(() => _selectedProductType = val ?? 'All'),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           _SectionLabel('Loan Status'),
           DropdownButtonFormField<String>(
             value: _selectedLoanStatus,
-            decoration: const InputDecoration(
-              hintText: 'Select loan status',
-            ),
+            decoration: const InputDecoration(hintText: 'Select loan status'),
             items: kLoanStatuses
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                 .toList(),
-            onChanged: (val) =>
-                setState(() => _selectedLoanStatus = val ?? 'All'),
+            onChanged: (val) => setState(() => _selectedLoanStatus = val ?? 'All'),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           _SectionLabel('DPD Bucket'),
           DropdownButtonFormField<String>(
             value: _selectedDpdBucket,
-            decoration: const InputDecoration(
-              hintText: 'Select DPD bucket (optional)',
-            ),
+            decoration: const InputDecoration(hintText: 'Select DPD bucket (optional)'),
             items: [
-              const DropdownMenuItem<String>(
-                  value: null, child: Text('All buckets')),
-              ...kDpdBuckets.map(
-                  (t) => DropdownMenuItem(value: t, child: Text(t))),
+              const DropdownMenuItem<String>(value: null, child: Text('All buckets')),
+              ...kDpdBuckets.map((t) => DropdownMenuItem(value: t, child: Text(t))),
             ],
             onChanged: (val) => setState(() => _selectedDpdBucket = val),
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.blue.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue.shade200),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.people_outline, color: Colors.blue.shade700),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Estimated reach will be calculated on launch',
-                    style: TextStyle(
-                      color: Colors.blue.shade700,
-                      fontSize: 13,
-                    ),
-                  ),
+          const SizedBox(height: 14),
+          _SectionLabel('Geography'),
+          DropdownButtonFormField<String>(
+            value: _selectedGeography ?? 'All',
+            decoration: const InputDecoration(hintText: 'Select geography (optional)'),
+            items: kGeographies
+                .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                .toList(),
+            onChanged: (val) => setState(() => _selectedGeography = val),
+          ),
+          const SizedBox(height: 14),
+          _SectionLabel('Risk Grade'),
+          DropdownButtonFormField<String>(
+            value: _selectedRiskGrade ?? 'All',
+            decoration: const InputDecoration(hintText: 'Select risk grade (optional)'),
+            items: kRiskGrades
+                .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                .toList(),
+            onChanged: (val) => setState(() => _selectedRiskGrade = val),
+          ),
+          const SizedBox(height: 14),
+          _SectionLabel('Customer Type'),
+          DropdownButtonFormField<String>(
+            value: _selectedCustomerType ?? 'All',
+            decoration: const InputDecoration(hintText: 'Select customer type (optional)'),
+            items: kCustomerTypes
+                .map((t) => DropdownMenuItem(value: t, child: Text(t)))
+                .toList(),
+            onChanged: (val) => setState(() => _selectedCustomerType = val),
+          ),
+          const SizedBox(height: 14),
+          _SectionLabel('Branch Code (optional)'),
+          TextFormField(
+            controller: _branchController,
+            decoration: const InputDecoration(hintText: 'e.g. BLR_001'),
+          ),
+          const SizedBox(height: 14),
+          _SectionLabel('Loan Amount Range (optional)'),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _loanAmountMinController,
+                  decoration: const InputDecoration(hintText: 'Min ₹'),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 ),
-              ],
-            ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Text('–', style: TextStyle(fontSize: 18)),
+              ),
+              Expanded(
+                child: TextFormField(
+                  controller: _loanAmountMaxController,
+                  decoration: const InputDecoration(hintText: 'Max ₹'),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          // Pre-flight estimate
+          _PreCheckCard(
+            estimatedReach: _estimatedReach,
+            preCheckPassed: _preCheckPassed,
+            warning: _preCheckWarning,
+            estimating: _estimating,
+            onEstimate: _runPreCheck,
           ),
         ],
       ),
     );
   }
+
+  // ── Step 2 ───────────────────────────────────────────────────────────────
 
   Widget _buildStep2() {
     return Column(
@@ -447,8 +466,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
           children: [
             Expanded(
               child: _ToggleCard(
-                title: 'Immediate',
-                icon: Icons.send,
+                title: 'Immediate', icon: Icons.send,
                 selected: _isImmediate,
                 onTap: () => setState(() => _isImmediate = true),
               ),
@@ -456,33 +474,23 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: _ToggleCard(
-                title: 'Scheduled',
-                icon: Icons.schedule,
+                title: 'Scheduled', icon: Icons.schedule,
                 selected: !_isImmediate,
                 onTap: () async {
                   final date = await showDatePicker(
                     context: context,
-                    initialDate:
-                        DateTime.now().add(const Duration(hours: 1)),
+                    initialDate: DateTime.now().add(const Duration(hours: 1)),
                     firstDate: DateTime.now(),
-                    lastDate:
-                        DateTime.now().add(const Duration(days: 30)),
+                    lastDate: DateTime.now().add(const Duration(days: 30)),
                   );
                   if (date != null && mounted) {
                     final time = await showTimePicker(
-                      context: context,
-                      initialTime: TimeOfDay.now(),
-                    );
+                        context: context, initialTime: TimeOfDay.now());
                     if (time != null) {
                       setState(() {
                         _isImmediate = false;
                         _scheduledTime = DateTime(
-                          date.year,
-                          date.month,
-                          date.day,
-                          time.hour,
-                          time.minute,
-                        );
+                            date.year, date.month, date.day, time.hour, time.minute);
                       });
                     }
                   }
@@ -493,13 +501,8 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
         ),
         if (!_isImmediate && _scheduledTime != null) ...[
           const SizedBox(height: 8),
-          Text(
-            'Scheduled: ${_scheduledTime!.toString().substring(0, 16)}',
-            style: TextStyle(
-              color: Colors.grey.shade600,
-              fontSize: 13,
-            ),
-          ),
+          Text('Scheduled: ${_scheduledTime!.toString().substring(0, 16)}',
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
         ],
         const SizedBox(height: 20),
         _SectionLabel('Priority'),
@@ -509,17 +512,12 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
           items: kPriorities
               .map((p) => DropdownMenuItem(value: p, child: Text(p)))
               .toList(),
-          onChanged: (val) =>
-              setState(() => _selectedPriority = val ?? 'Medium'),
+          onChanged: (val) => setState(() => _selectedPriority = val ?? 'MEDIUM'),
         ),
         const SizedBox(height: 20),
-        _SectionLabel(
-            'Throttle per hour: ${(_throttlePerHour / 1000).toStringAsFixed(0)}K'),
+        _SectionLabel('Throttle per hour: ${(_throttlePerHour / 1000).toStringAsFixed(0)}K'),
         Slider(
-          value: _throttlePerHour,
-          min: 10000,
-          max: 100000,
-          divisions: 9,
+          value: _throttlePerHour, min: 10000, max: 100000, divisions: 9,
           label: '${(_throttlePerHour / 1000).toStringAsFixed(0)}K/hr',
           activeColor: AppTheme.primaryColor,
           onChanged: (val) => setState(() => _throttlePerHour = val),
@@ -527,14 +525,10 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
         const SizedBox(height: 20),
         _SectionLabel('Retry Attempts: $_retryAttempts'),
         Slider(
-          value: _retryAttempts.toDouble(),
-          min: 0,
-          max: 5,
-          divisions: 5,
+          value: _retryAttempts.toDouble(), min: 0, max: 5, divisions: 5,
           label: '$_retryAttempts',
           activeColor: AppTheme.primaryColor,
-          onChanged: (val) =>
-              setState(() => _retryAttempts = val.toInt()),
+          onChanged: (val) => setState(() => _retryAttempts = val.toInt()),
         ),
         const SizedBox(height: 12),
         SwitchListTile(
@@ -549,95 +543,45 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
     );
   }
 
+  // ── Step 3 ───────────────────────────────────────────────────────────────
+
   Widget _buildStep3() {
+    final filters = _buildFilters();
     return Form(
       key: _step3FormKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Summary Card
           Card(
-            color: Colors.blue.shade50,
-            margin: EdgeInsets.zero,
+            color: Colors.blue.shade50, margin: EdgeInsets.zero,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Campaign Summary',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          color: AppTheme.primaryColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
+                  Text('Campaign Summary',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: AppTheme.primaryColor, fontWeight: FontWeight.w700)),
                   const Divider(height: 20),
-                  _SummaryRow(
-                      'Touchpoint',
-                      _selectedTouchpoint ?? 'Not selected'),
-                  _SummaryRow(
-                      'Channels', _selectedChannels.join(', ')),
-                  _SummaryRow('Product Type', _selectedProductType),
-                  _SummaryRow('Loan Status', _selectedLoanStatus),
-                  _SummaryRow(
-                      'DPD Bucket', _selectedDpdBucket ?? 'All'),
+                  _SummaryRow('Touchpoint', _selectedTouchpoint ?? 'Not selected'),
+                  _SummaryRow('Channels', _selectedChannels.join(', ')),
+                  _SummaryRow('Segment', filters.summary),
+                  if (_estimatedReach != null)
+                    _SummaryRow('Est. Reach', _formatCount(_estimatedReach!),
+                        highlight: true),
                   const Divider(height: 20),
                   _SummaryRow('Send Time',
                       _isImmediate ? 'Immediate' : _scheduledTime?.toString().substring(0, 16) ?? 'Not set'),
                   _SummaryRow('Priority', _selectedPriority),
-                  _SummaryRow('Throttle',
-                      '${(_throttlePerHour / 1000).toStringAsFixed(0)}K/hr'),
-                  _SummaryRow(
-                      'Retry Attempts', '$_retryAttempts'),
-                  _SummaryRow(
-                      'Dry Run', _dryRun ? 'Yes' : 'No'),
+                  _SummaryRow('Throttle', '${(_throttlePerHour / 1000).toStringAsFixed(0)}K/hr'),
+                  _SummaryRow('Retry Attempts', '$_retryAttempts'),
+                  _SummaryRow('Dry Run', _dryRun ? 'Yes' : 'No'),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 20),
-          _SectionLabel('Campaign Name'),
-          TextFormField(
-            controller: _campaignNameController,
-            decoration: const InputDecoration(
-              hintText: 'e.g. Q4 EMI Reminder - Oct 2025',
-            ),
-            validator: (val) {
-              if (val == null || val.trim().isEmpty) {
-                return 'Campaign name is required';
-              }
-              return null;
-            },
-            onSaved: (val) => _campaignName = val?.trim() ?? '',
-          ),
-          const SizedBox(height: 16),
-          _SectionLabel('Language'),
-          DropdownButtonFormField<String>(
-            value: _selectedLanguage,
-            decoration: const InputDecoration(hintText: 'Select language'),
-            items: kLanguages
-                .map((l) => DropdownMenuItem(value: l, child: Text(l)))
-                .toList(),
-            onChanged: (val) =>
-                setState(() => _selectedLanguage = val ?? 'English'),
-          ),
-          const SizedBox(height: 16),
-          _SectionLabel('Sender ID'),
-          TextFormField(
-            controller: _senderIdController,
-            decoration: const InputDecoration(
-              hintText: 'e.g. NBFCIN',
-            ),
-            validator: (val) {
-              if (val == null || val.trim().isEmpty) {
-                return 'Sender ID is required';
-              }
-              return null;
-            },
-            onSaved: (val) => _senderId = val?.trim() ?? 'NBFCIN',
-          ),
-          const SizedBox(height: 8),
-          if (_dryRun)
+          if (_preCheckWarning != null) ...[
+            const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -645,28 +589,148 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: Colors.orange.shade300),
               ),
-              child: Row(
-                children: [
-                  Icon(Icons.science_outlined,
-                      color: Colors.orange.shade700),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Dry run mode is active. No messages will be sent.',
-                      style: TextStyle(
-                        color: Colors.orange.shade800,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              child: Row(children: [
+                Icon(Icons.warning_amber_outlined, color: Colors.orange.shade700),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_preCheckWarning!,
+                    style: TextStyle(color: Colors.orange.shade800, fontSize: 13))),
+              ]),
             ),
+          ],
+          const SizedBox(height: 20),
+          _SectionLabel('Campaign Name'),
+          TextFormField(
+            controller: _campaignNameController,
+            decoration: const InputDecoration(hintText: 'e.g. Q4 EMI Reminder - Oct 2025'),
+            validator: (val) => (val == null || val.trim().isEmpty) ? 'Campaign name is required' : null,
+            onSaved: (val) => _campaignName = val?.trim() ?? '',
+          ),
+          const SizedBox(height: 16),
+          _SectionLabel('Language'),
+          DropdownButtonFormField<String>(
+            value: _selectedLanguage,
+            decoration: const InputDecoration(hintText: 'Select language'),
+            items: kLanguages.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
+            onChanged: (val) => setState(() => _selectedLanguage = val ?? 'English'),
+          ),
+          const SizedBox(height: 16),
+          _SectionLabel('Sender ID'),
+          TextFormField(
+            controller: _senderIdController,
+            decoration: const InputDecoration(hintText: 'e.g. NBFCIN'),
+            validator: (val) => (val == null || val.trim().isEmpty) ? 'Sender ID is required' : null,
+            onSaved: (val) => _senderId = val?.trim() ?? 'NBFCIN',
+          ),
+          if (_dryRun) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50, borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange.shade300),
+              ),
+              child: Row(children: [
+                Icon(Icons.science_outlined, color: Colors.orange.shade700),
+                const SizedBox(width: 10),
+                Expanded(child: Text('Dry run mode is active. No messages will be sent.',
+                    style: TextStyle(color: Colors.orange.shade800, fontSize: 13))),
+              ]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _formatCount(int count) {
+    if (count >= 1000000) return '${(count / 1000000).toStringAsFixed(1)}M';
+    if (count >= 1000) return '${(count / 1000).toStringAsFixed(1)}K';
+    return count.toString();
+  }
+}
+
+// ── Pre-check card ────────────────────────────────────────────────────────────
+
+class _PreCheckCard extends StatelessWidget {
+  final int? estimatedReach;
+  final bool preCheckPassed;
+  final String? warning;
+  final bool estimating;
+  final VoidCallback onEstimate;
+
+  const _PreCheckCard({
+    required this.estimatedReach,
+    required this.preCheckPassed,
+    this.warning,
+    required this.estimating,
+    required this.onEstimate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasResult = estimatedReach != null;
+    final color = !hasResult
+        ? Colors.blue.shade700
+        : (preCheckPassed ? Colors.green.shade700 : Colors.red.shade700);
+    final bgColor = !hasResult
+        ? Colors.blue.shade50
+        : (preCheckPassed ? Colors.green.shade50 : Colors.red.shade50);
+    final borderColor = !hasResult
+        ? Colors.blue.shade200
+        : (preCheckPassed ? Colors.green.shade200 : Colors.red.shade200);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasResult
+                    ? (preCheckPassed ? Icons.check_circle_outline : Icons.cancel_outlined)
+                    : Icons.people_outline,
+                color: color,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  hasResult
+                      ? (preCheckPassed
+                          ? 'Pre-check passed: ~$estimatedReach customers eligible'
+                          : 'Pre-check failed: No customers match the filters')
+                      : 'Run a pre-flight check before launching',
+                  style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (estimating)
+                const SizedBox(
+                  width: 20, height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                TextButton(
+                  onPressed: onEstimate,
+                  child: const Text('Estimate Reach'),
+                ),
+            ],
+          ),
+          if (warning != null) ...[
+            const SizedBox(height: 6),
+            Text(warning!, style: TextStyle(color: color, fontSize: 12)),
+          ],
         ],
       ),
     );
   }
 }
+
+// ── Shared sub-widgets ────────────────────────────────────────────────────────
 
 class _SectionLabel extends StatelessWidget {
   final String text;
@@ -676,12 +740,11 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Colors.grey.shade700,
-            ),
-      ),
+      child: Text(text,
+          style: Theme.of(context)
+              .textTheme
+              .labelLarge
+              ?.copyWith(color: Colors.grey.shade700)),
     );
   }
 }
@@ -692,12 +755,8 @@ class _ToggleCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _ToggleCard({
-    required this.title,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
+  const _ToggleCard(
+      {required this.title, required this.icon, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -707,32 +766,22 @@ class _ToggleCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: selected
-              ? AppTheme.primaryColor.withOpacity(0.1)
-              : Colors.grey.shade50,
+          color: selected ? AppTheme.primaryColor.withOpacity(0.1) : Colors.grey.shade50,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? AppTheme.primaryColor : Colors.grey.shade300,
-            width: selected ? 2 : 1,
-          ),
+              color: selected ? AppTheme.primaryColor : Colors.grey.shade300,
+              width: selected ? 2 : 1),
         ),
         child: Column(
           children: [
-            Icon(
-              icon,
-              color: selected ? AppTheme.primaryColor : Colors.grey,
-              size: 24,
-            ),
+            Icon(icon, color: selected ? AppTheme.primaryColor : Colors.grey, size: 24),
             const SizedBox(height: 6),
-            Text(
-              title,
-              style: TextStyle(
-                color: selected ? AppTheme.primaryColor : Colors.grey.shade600,
-                fontWeight:
-                    selected ? FontWeight.w600 : FontWeight.normal,
-                fontSize: 13,
-              ),
-            ),
+            Text(title,
+                style: TextStyle(
+                  color: selected ? AppTheme.primaryColor : Colors.grey.shade600,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                  fontSize: 13,
+                )),
           ],
         ),
       ),
@@ -743,8 +792,9 @@ class _ToggleCard extends StatelessWidget {
 class _SummaryRow extends StatelessWidget {
   final String label;
   final String value;
+  final bool highlight;
 
-  const _SummaryRow(this.label, this.value);
+  const _SummaryRow(this.label, this.value, {this.highlight = false});
 
   @override
   Widget build(BuildContext context) {
@@ -755,20 +805,17 @@ class _SummaryRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 120,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Colors.grey.shade600,
-                  ),
-            ),
+            child: Text(label,
+                style: Theme.of(context)
+                    .textTheme
+                    .bodySmall
+                    ?.copyWith(color: Colors.grey.shade600)),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            child: Text(value,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
-                  ),
-            ),
+                    color: highlight ? Colors.green.shade700 : null)),
           ),
         ],
       ),
