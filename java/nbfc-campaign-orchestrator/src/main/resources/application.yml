@@ -7,7 +7,7 @@ spring:
 
   # PostgreSQL
   datasource:
-    url: jdbc:postgresql://localhost:5432/nbfc_campaigns
+    url: jdbc:postgresql://127.0.0.1:5432/nbfc_campaigns
     username: nbfc_user
     password: nbfc_pass
     driver-class-name: org.postgresql.Driver
@@ -33,7 +33,7 @@ spring:
   # Cassandra
   data:
     cassandra:
-      contact-points: localhost
+      contact-points: 127.0.0.1
       port: 9042
       keyspace-name: nbfc_customers
       schema-action: CREATE_IF_NOT_EXISTS
@@ -44,7 +44,7 @@ spring:
 
     # Redis
     redis:
-      host: localhost
+      host: 127.0.0.1
       port: 6379
       timeout: 2000ms
       lettuce:
@@ -56,7 +56,7 @@ spring:
 
   # Kafka
   kafka:
-    bootstrap-servers: localhost:9092,localhost:9093,localhost:9094
+    bootstrap-servers: 127.0.0.1:9092,127.0.0.1:9093,127.0.0.1:9094
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -92,8 +92,8 @@ customer-segment:
   page-size: 10000
   source:
     # ── JDBC adapters (postgresql / mysql / oracle) ─────────
-    jdbc-url: jdbc:postgresql://localhost:5432/lms_db
-    username: lms_user
+    jdbc-url: jdbc:postgresql://127.0.0.1:5432/lms_db
+    username: lms_user    
     password: lms_pass
     driver-class-name: org.postgresql.Driver
     table-name: loan_accounts
