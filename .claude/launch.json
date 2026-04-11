@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Infrastructure",
+      "runtimeExecutable": "docker-compose",
+      "runtimeArgs": ["-f", "docker-compose-infra.yml", "up"],
+      "port": 9000
+    },
+    {
+      "name": "Campaign Orchestrator",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "mvnw.cmd -f java\\nbfc-campaign-orchestrator\\pom.xml spring-boot:run"],
+      "port": 8081
+    },
+    {
+      "name": "Notification Router",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "mvnw.cmd -f java\\nbfc-notification-router\\pom.xml spring-boot:run"],
+      "port": 8084
+    },
+    {
+      "name": "Flutter App",
+      "runtimeExecutable": "flutter",
+      "runtimeArgs": ["run"],
+      "port": 8080
+    }
+  ]
+}

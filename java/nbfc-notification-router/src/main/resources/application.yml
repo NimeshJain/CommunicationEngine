@@ -1,0 +1,127 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: nbfc-notification-router
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/nbfc_campaigns
+    username: nbfc_user
+    password: nbfc_pass
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      connection-timeout: 30000
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 600000
+
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+
+  kafka:
+    bootstrap-servers: localhost:9092,localhost:9093,localhost:9094
+    consumer:
+      group-id: notification-router-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 500
+      enable-auto-commit: false
+      properties:
+        session.timeout.ms: 30000
+        heartbeat.interval.ms: 10000
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+    listener:
+      ack-mode: manual
+      concurrency: 10
+
+kafka:
+  topics:
+    outbound: comm.notification.outbound
+    status: comm.notification.status
+    dlq: comm.notification.dlq
+
+sinch:
+  sms:
+    service-plan-id: ${SINCH_SMS_SERVICE_PLAN_ID:test-plan-id}
+    api-token: ${SINCH_SMS_API_TOKEN:test-token}
+    base-url: https://us.sms.api.sinch.com/xms/v1
+    callback-url: ${SINCH_SMS_CALLBACK_URL:http://localhost:8084/webhooks/sinch/sms}
+  wa:
+    project-id: ${SINCH_PROJECT_ID:test-project}
+    app-id: ${SINCH_APP_ID:test-app}
+    key-id: ${SINCH_KEY_ID:test-key}
+    key-secret: ${SINCH_KEY_SECRET:test-secret}
+    base-url: https://us.conversation.api.sinch.com/v1
+  webhook:
+    secret: ${SINCH_WEBHOOK_SECRET:test-webhook-secret}
+
+# SpringDoc / Swagger UI
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+    display-request-duration: true
+    try-it-out-enabled: true
+  api-docs:
+    path: /v3/api-docs
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      sinch-sms:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 5
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        minimum-number-of-calls: 5
+      sinch-wa:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 5
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        minimum-number-of-calls: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+
+logging:
+  level:
+    com.nbfc: DEBUG
+    org.springframework.kafka: INFO
+    org.hibernate.SQL: INFO

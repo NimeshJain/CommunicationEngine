@@ -1,0 +1,119 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import '../models/campaign_model.dart';
+
+class ApiException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  ApiException(this.message, {this.statusCode});
+
+  @override
+  String toString() => 'ApiException($statusCode): $message';
+}
+
+class ApiService extends ChangeNotifier {
+  static const String baseUrl = 'http://localhost:8081';
+
+  final http.Client _client;
+
+  ApiService({http.Client? client}) : _client = client ?? http.Client();
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
+
+  void _checkResponse(http.Response response) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String errorMessage = 'Request failed';
+      try {
+        final body = jsonDecode(response.body) as Map<String, dynamic>;
+        errorMessage = body['message'] as String? ??
+            body['error'] as String? ??
+            errorMessage;
+      } catch (_) {
+        errorMessage = 'HTTP ${response.statusCode}: ${response.reasonPhrase}';
+      }
+      throw ApiException(errorMessage, statusCode: response.statusCode);
+    }
+  }
+
+  Future<CampaignResponse> createCampaign(CampaignRequest req) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$baseUrl/v1/campaigns'),
+        headers: _headers,
+        body: jsonEncode(req.toJson()),
+      );
+      _checkResponse(response);
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return CampaignResponse.fromJson(data);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<Campaign> getCampaign(String id) async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/campaigns/$id'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return Campaign.fromJson(data);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<List<Campaign>> listCampaigns() async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/campaigns'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      final data = jsonDecode(response.body);
+      if (data is List) {
+        return data
+            .map((item) => Campaign.fromJson(item as Map<String, dynamic>))
+            .toList();
+      } else if (data is Map<String, dynamic>) {
+        final list = data['campaigns'] as List? ??
+            data['data'] as List? ??
+            [];
+        return list
+            .map((item) => Campaign.fromJson(item as Map<String, dynamic>))
+            .toList();
+      }
+      return [];
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<Map<String, dynamic>> dryRun(CampaignRequest req) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$baseUrl/v1/test/dry-run'),
+        headers: _headers,
+        body: jsonEncode(req.toJson()),
+      );
+      _checkResponse(response);
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+}

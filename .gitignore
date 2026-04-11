@@ -1,0 +1,84 @@
+# ===========================
+# IDE & Editor
+# ===========================
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# ===========================
+# Java / Maven / Spring Boot
+# ===========================
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+*.zip
+*.tar.gz
+*.log
+*.tmp
+
+# Maven wrapper jar (keep mvnw scripts, ignore the binary)
+.mvn/wrapper/maven-wrapper.jar
+
+# ===========================
+# Flutter / Dart
+# ===========================
+# Build output
+build/
+flutter/build/
+flutter/.dart_tool/
+flutter/.packages
+flutter/.flutter-plugins
+flutter/.flutter-plugins-dependencies
+flutter/pubspec.lock
+
+# Generated files
+*.g.dart
+*.freezed.dart
+*.gr.dart
+
+# Android
+flutter/android/.gradle/
+flutter/android/local.properties
+flutter/android/key.properties
+flutter/android/captures/
+flutter/android/*.jks
+
+# iOS
+flutter/ios/Pods/
+flutter/ios/.symlinks/
+flutter/ios/Flutter/Generated.xcconfig
+flutter/ios/Flutter/ephemeral/
+
+# macOS
+flutter/macos/Flutter/GeneratedPluginRegistrant.swift
+flutter/macos/Flutter/ephemeral/
+
+# Web
+flutter/web/
+
+# ===========================
+# Docker
+# ===========================
+.env
+.env.*
+!.env.example
+docker-data/
+
+# ===========================
+# OS
+# ===========================
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# ===========================
+# Claude (AI assistant config)
+# ===========================
+# Uncomment to exclude Claude workspace config:
+# .claude/
