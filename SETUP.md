@@ -9,57 +9,24 @@ The stack consists of three layers:
 
 ---
 
-## 1. Starting Local Infrastructure (Docker)
+## 1. Starting Local Infrastructure (Docker Compose)
 
-To run the backend locally, you need the supporting components running. You can run these via individual Docker commands. We recommend running these in detached mode (`-d`).
+The repository includes a comprehensive `docker-compose-infra.yml` file that orchestrates all necessary infrastructure components. This includes:
+- **PostgreSQL 16**: Primary LMS & application database
+- **pgAdmin 4**: Web UI for monitoring PostgreSQL (available at `http://localhost:5050`)
+- **Redis 7.2**: Used for caching and Resilience4j circuit breakers
+- **Kafka Cluster**: 3-broker cluster with Zookeeper, configured for outbound events
+- **Kafka UI**: Web console for Kafka (available at `http://localhost:9000`)
+- **Cassandra 4.1**: Notification Logs database
 
-### PostgreSQL (LMS Database & Application State)
-Runs the primary relational database.
+To bring up the entire infrastructure stack in detached mode, run the following from the root directory:
+
 ```bash
-docker run -d \
-  --name nbfc-postgres \
-  -e POSTGRES_USER=nbfc_user \
-  -e POSTGRES_PASSWORD=nbfc_pass \
-  -e POSTGRES_DB=nbfc_campaigns \
-  -p 5432:5432 \
-  postgres:15-alpine
-```
-
-### Redis (Caching & Circuit Breaker State)
-Runs Redis for caching segments and Resilience4j circuit breaker state.
-```bash
-docker run -d \
-  --name nbfc-redis \
-  -p 6379:6379 \
-  redis:7-alpine
-```
-
-### Apache Kafka (Message Broker)
-Runs a single-node Kafka instance using KRaft mode (no Zookeeper required). Used for outbound notification dispatch and campaign status updates.
-```bash
-docker run -d \
-  --name nbfc-kafka \
-  -p 9092:9092 \
-  -e KAFKA_CFG_NODE_ID=0 \
-  -e KAFKA_CFG_PROCESS_ROLES=controller,broker \
-  -e KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093 \
-  -e KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT \
-  -e KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=0@localhost:9093 \
-  -e KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER \
-  bitnami/kafka:3.5
-```
-
-### Apache Cassandra (Notification Logs)
-Runs Cassandra for high-volume, rapid-write notification logging.
-```bash
-docker run -d \
-  --name nbfc-cassandra \
-  -p 9042:9042 \
-  cassandra:4.1
+docker-compose -f docker-compose-infra.yml up -d
 ```
 
 > **Note on Cassandra Initialization:** 
-> Because the application is configured with `schema-action: CREATE_IF_NOT_EXISTS`, Spring Data Cassandra will automatically initialize the `nbfc_customers` keyspace and tables when it connects if they don't already exist. However, you may need to ensure the container is fully healthy before starting the Java app.
+> Because the application is configured with `schema-action: CREATE_IF_NOT_EXISTS`, Spring Data Cassandra will automatically initialize the `nbfc_customers` keyspace and tables when it connects if they don't already exist. Ensure the Cassandra container is fully marked as `healthy` before starting the Java app.
 
 ---
 
@@ -114,9 +81,8 @@ If you are running the flutter app on a physical device, ensure the `ApiService`
 
 ## Teardown
 
-When you are finished testing, you can stop and remove all infrastructure containers with the following commands:
+When you are finished testing, you can stop and remove all infrastructure containers and their associated networks with the following command:
 
 ```bash
-docker stop nbfc-postgres nbfc-redis nbfc-kafka nbfc-cassandra
-docker rm nbfc-postgres nbfc-redis nbfc-kafka nbfc-cassandra
+docker-compose -f docker-compose-infra.yml down
 ```
