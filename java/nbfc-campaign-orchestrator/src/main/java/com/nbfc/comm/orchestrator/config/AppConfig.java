@@ -119,12 +119,12 @@ public class AppConfig {
     // -----------------------------------------------------------------------
 
     /**
-     * Primary ObjectMapper configured for:
-     * <ul>
-     *   <li>Java 8+ date/time serialisation via {@link JavaTimeModule}</li>
-     *   <li>ISO-8601 timestamps instead of numeric epoch milliseconds</li>
-     *   <li>Silent ignore of unknown properties (forward-compatibility)</li>
-     * </ul>
+     * Primary Jackson ObjectMapper configured for Java Time support, ISO-8601 timestamps, and tolerant deserialization.
+     *
+     * <p>The mapper registers support for Java 8+ date/time types, disables numeric timestamps so dates are written
+     * as ISO-8601 strings, and ignores unknown properties during deserialization.</p>
+     *
+     * @return an ObjectMapper that supports Java Time types, writes dates as ISO-8601 strings, and ignores unknown JSON properties
      */
     @Bean
     @Primary

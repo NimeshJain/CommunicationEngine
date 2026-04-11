@@ -51,7 +51,18 @@ public class CampaignOrchestratorService {
         "FORECLOSURE_REQ", "NOC_ISSUED"
     );
 
-    // ── Launch (primary entry point) ───────────────────────────────────────
+    /**
+     * Creates, persists, and queues a campaign for asynchronous fan-out.
+     *
+     * <p>Validates the request touchpoint, computes an estimated reach from segment filters,
+     * saves campaign metadata, and initiates background fan-out processing.</p>
+     *
+     * @param request the campaign launch request containing touchpoint, channels, segment filters,
+     *                content, execution and meta information
+     * @return a CampaignResponse containing the created campaignId, status `QUEUED`, an informational
+     *         message, the estimated reach, and the creation timestamp
+     * @throws IllegalArgumentException if the request touchpoint is not one of the valid touchpoints
+     */
 
     @Transactional
     public CampaignResponse launchCampaign(CampaignRequest request) {
@@ -91,7 +102,18 @@ public class CampaignOrchestratorService {
         return launchCampaign(request);
     }
 
-    // ── Async Fan-Out ──────────────────────────────────────────────────────
+    /**
+     * Asynchronously resolves the campaign's target customers and publishes per-customer, per-channel notification events
+     * while enforcing consent, Do-Not-Disturb, and idempotency constraints.
+     *
+     * <p>Updates campaign status to SEGMENT_RESOLVING, pages through matching customers, and for each eligible
+     * customer-channel combination publishes a NotificationEvent (or simulates publish in dry-run). Marks idempotency
+     * entries in Redis with a 24-hour TTL, increments sent counters as it progresses, and sets the campaign status to
+     * COMPLETED on success or FAILED if an exception occurs.</p>
+     *
+     * @param campaignId the identifier of the campaign being processed
+     * @param request the campaign request containing channels, segment filters, execution/meta flags, and content
+     */
 
     @Async("campaignAsyncExecutor")
     @Transactional
@@ -210,6 +232,29 @@ public class CampaignOrchestratorService {
         }
     }
 
+    /**
+     * Builds a Campaign entity populated from the given request and campaignId.
+     *
+     * Populates identifier, routing, execution and metadata fields using values from
+     * the request with sensible defaults when sub-objects or fields are missing:
+     * - name: `meta.campaignName` or `campaignId`
+     * - channelsJson: JSON-serialized `request.channels` (falls back to `"[]"` on serialization failure)
+     * - segmentFiltersJson: JSON-serialized `request.segmentFilters` (falls back to `"{}"` on serialization failure)
+     * - priority: lowercase `execution.priority` or `"medium"`
+     * - language: `content.language` or `"English"`
+     * - senderId: `content.senderId` or `"NBFCIN"`
+     * - throttlePerHour: `execution.throttlePerHour` or `50000`
+     * - retryAttempts: `execution.retryAttempts` or `3`
+     * - dryRun: true only if `meta.dryRun` is true
+     * - status: set to `QUEUED`
+     * - initiatedBy: `meta.initiatedBy` or `"system"`
+     * - estimatedReach: set to the provided value
+     *
+     * @param campaignId      the identifier to assign to the Campaign
+     * @param request         the CampaignRequest containing channels, content, execution and meta information
+     * @param estimatedReach  the estimated reach to store on the Campaign
+     * @return                a new Campaign instance populated from the request and defaults
+     */
     private Campaign buildCampaign(String campaignId, CampaignRequest request, int estimatedReach) {
         String channelsJson;
         String filtersJson;
