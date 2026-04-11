@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dashboard_screen.dart';
 import 'segment_builder_screen.dart';
 import 'settings_screen.dart';
+import 'analytics_screen.dart';
 
 /// Persistent shell with a bottom navigation bar that wraps the three
 /// top-level destinations: Dashboard, Segment Builder, and Settings.
@@ -22,6 +23,7 @@ class _HomeShellState extends State<HomeShell> {
   static const List<Widget> _pages = [
     DashboardScreen(),
     SegmentBuilderScreen(),
+    AnalyticsScreen(),
     SettingsScreen(),
   ];
 
@@ -46,6 +48,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.people_outline),
             selectedIcon: Icon(Icons.people),
             label: 'Segments',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Analytics',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

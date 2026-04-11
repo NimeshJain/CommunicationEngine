@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/campaign_model.dart';
+import '../models/analytics_models.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -157,6 +158,109 @@ class ApiService extends ChangeNotifier {
       _checkResponse(response);
       return DataSourceStatus.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  // ── Channel Configuration Admin ────────────────────────────────────────
+
+  Future<Map<String, dynamic>> getChannelConfig(String channel) async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/admin/config/$channel'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<void> saveChannelConfig(String channel, String provider, Map<String, dynamic> config) async {
+    try {
+      final response = await _client.put(
+        Uri.parse('$baseUrl/v1/admin/config/$channel'),
+        headers: _headers,
+        body: jsonEncode({
+          'provider': provider,
+          'config': config,
+        }),
+      );
+      _checkResponse(response);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<Map<String, dynamic>> testChannelConfig(String channel, String provider, Map<String, dynamic> config) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$baseUrl/v1/admin/config/$channel/test'),
+        headers: _headers,
+        body: jsonEncode({
+          'provider': provider,
+          'config': config,
+        }),
+      );
+      _checkResponse(response);
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  // ── Analytics ──────────────────────────────────────────────────────────
+
+  Future<List<ChannelAnalyticsSummary>> getOverallSummary() async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/analytics/summary'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      final jsonList = jsonDecode(response.body) as List;
+      return jsonList.map((i) => ChannelAnalyticsSummary.fromJson(i)).toList();
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<CampaignAnalytics> getCampaignAnalytics(String campaignId) async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/analytics/campaigns/$campaignId'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      return CampaignAnalytics.fromJson(jsonDecode(response.body));
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Network error: ${e.toString()}');
+    }
+  }
+
+  Future<List<TrendPoint>> getDeliveryTrends({int days = 7}) async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/v1/analytics/trends?days=$days'),
+        headers: _headers,
+      );
+      _checkResponse(response);
+      final jsonList = jsonDecode(response.body) as List;
+      return jsonList.map((i) => TrendPoint.fromJson(i)).toList();
     } on ApiException {
       rethrow;
     } catch (e) {

@@ -1,6 +1,8 @@
 package com.nbfc.comm.orchestrator.domain;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,7 +40,7 @@ public class Campaign {
      * JSON array of channel names, e.g. {@code ["sms","whatsapp"]}.
      * Stored as PostgreSQL {@code jsonb}.
      */
-    @Convert(converter = JsonbConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "channels", columnDefinition = "jsonb")
     private String channelsJson;
 
@@ -46,7 +48,7 @@ public class Campaign {
      * JSON object with segment filter key-value pairs.
      * Stored as PostgreSQL {@code jsonb}.
      */
-    @Convert(converter = JsonbConverter.class)
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "segment_filters", columnDefinition = "jsonb")
     private String segmentFiltersJson;
 
