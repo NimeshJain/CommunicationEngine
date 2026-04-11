@@ -6,6 +6,8 @@ import com.nbfc.comm.orchestrator.domain.*;
 import com.nbfc.comm.orchestrator.repository.CampaignRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Async;
@@ -27,6 +29,15 @@ public class CampaignOrchestratorService {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper             objectMapper;
+
+    /**
+     * Self-reference injected lazily so that calls to {@link #fanOutAsync} go through
+     * the Spring AOP proxy, allowing {@code @Async} to actually dispatch on a
+     * background thread instead of running inline in the caller's transaction.
+     */
+    @Lazy
+    @Autowired
+    private CampaignOrchestratorService self;
 
     private static final String TOPIC_OUTBOUND       = "comm.notification.outbound";
     private static final String TOPIC_CAMPAIGN_STATUS = "comm.campaign.status";
@@ -63,8 +74,8 @@ public class CampaignOrchestratorService {
         Campaign campaign = buildCampaign(campaignId, request, estimatedReach);
         campaignRepository.save(campaign);
 
-        // Kick off async fan-out — returns immediately
-        fanOutAsync(campaignId, request);
+        // Kick off async fan-out via self-proxy so @Async fires on a background thread
+        self.fanOutAsync(campaignId, request);
 
         return CampaignResponse.builder()
             .campaignId(campaignId)
@@ -83,6 +94,7 @@ public class CampaignOrchestratorService {
     // ── Async Fan-Out ──────────────────────────────────────────────────────
 
     @Async("campaignAsyncExecutor")
+    @Transactional
     public void fanOutAsync(String campaignId, CampaignRequest request) {
         try {
             campaignRepository.updateStatus(campaignId, CampaignStatus.SEGMENT_RESOLVING.name());
@@ -219,7 +231,7 @@ public class CampaignOrchestratorService {
             .touchpoint(request.getTouchpoint())
             .channelsJson(channelsJson)
             .segmentFiltersJson(filtersJson)
-            .priority(exec != null ? exec.getPriority() : "MEDIUM")
+            .priority(exec != null && exec.getPriority() != null ? exec.getPriority().toLowerCase() : "medium")
             .language(content != null ? content.getLanguage() : "English")
             .senderId(content != null ? content.getSenderId() : "NBFCIN")
             .throttlePerHour(exec != null ? exec.getThrottlePerHour() : 50000)
