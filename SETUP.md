@@ -31,7 +31,7 @@ docker compose -f docker-compose-infra.yml up -d
 This starts:
 | Service | Port | UI |
 |---------|------|----|
-| PostgreSQL 16 | 5432 | pgAdmin at http://localhost:5050 |
+| PostgreSQL 16 | 15432 | pgAdmin at http://localhost:5050 |
 | pgAdmin 4 | 5050 | http://localhost:5050 |
 | Redis 7.2 | 6379 | — |
 | Kafka (3 brokers) | 9092, 9093, 9094 | Kafka UI at http://localhost:9000 |
@@ -152,7 +152,7 @@ customer-segment:
 customer-segment:
   adapter: postgresql         # or mysql / oracle
   source:
-    jdbc-url: jdbc:postgresql://your-lms-host:5432/lms_db
+    jdbc-url: jdbc:postgresql://your-lms-host:15432/lms_db
     username: lms_user
     password: lms_pass
     driver-class-name: org.postgresql.Driver   # com.mysql.cj.jdbc.Driver for MySQL

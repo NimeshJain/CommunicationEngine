@@ -185,7 +185,7 @@ services:
     container_name: postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - "15432:5432"
     environment:
       POSTGRES_DB: nbfc_campaigns
       POSTGRES_USER: nbfc_user

@@ -7,7 +7,7 @@ spring:
 
   # PostgreSQL
   datasource:
-    url: jdbc:postgresql://127.0.0.1:5432/nbfc_campaigns
+    url: jdbc:postgresql://127.0.0.1:15432/nbfc_campaigns
     username: nbfc_user
     password: nbfc_pass
     driver-class-name: org.postgresql.Driver
@@ -92,7 +92,7 @@ customer-segment:
   page-size: 10000
   source:
     # ── JDBC adapters (postgresql / mysql / oracle) ─────────
-    jdbc-url: jdbc:postgresql://127.0.0.1:5432/lms_db
+    jdbc-url: jdbc:postgresql://127.0.0.1:15432/lms_db
     username: lms_user    
     password: lms_pass
     driver-class-name: org.postgresql.Driver
