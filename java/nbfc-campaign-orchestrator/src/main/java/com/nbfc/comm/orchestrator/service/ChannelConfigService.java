@@ -73,8 +73,9 @@ public class ChannelConfigService {
         try {
             return objectMapper.readValue(config.getConfigJson(), new TypeReference<>() {});
         } catch (JsonProcessingException e) {
-            log.error("Failed to parse config JSON for channel {}", config.getChannel(), e);
-            return Collections.emptyMap();
+            throw new IllegalStateException(
+                "Corrupted config JSON for channel '" + config.getChannel() +
+                "' (id=" + config.getId() + "): " + e.getOriginalMessage(), e);
         }
     }
 }
