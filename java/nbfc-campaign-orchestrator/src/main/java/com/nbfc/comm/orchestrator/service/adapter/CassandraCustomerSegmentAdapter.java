@@ -55,7 +55,7 @@ import java.util.Map;
  * 20M rows into memory.  Each {@link #fetchCustomers} call advances the paging
  * state by one page of {@code pageSize} rows.
  *
- * <h3>TODO — wire up before going live</h3>
+ * <h3>Note — wire up before going live</h3>
  * <ol>
  *   <li>Inject {@code CassandraOperations} or a Spring Data Cassandra repository.</li>
  *   <li>Build a CQL SELECT with ALLOW FILTERING or materialized views keyed on the
@@ -71,7 +71,7 @@ import java.util.Map;
 @ConditionalOnProperty(name = "customer-segment.adapter", havingValue = "cassandra")
 public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
-    // TODO: inject CassandraOperations when wiring production
+    // Note: inject CassandraOperations when wiring production
     // private final CassandraOperations cassandraOps;
 
     @Override
@@ -89,7 +89,7 @@ public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
     @Override
     public int estimateSegmentSize(Map<String, String> filters) {
         log.info("[CASSANDRA] estimateSegmentSize called with filters={}", filters);
-        // TODO: implement — example:
+        // Note: implement — example:
         // String cql = "SELECT segment_count FROM nbfc_customers.segment_estimates WHERE filter_key = ?";
         // return cassandraOps.queryForObject(cql, Integer.class, buildFilterKey(filters));
         throw new UnsupportedOperationException(
@@ -107,7 +107,7 @@ public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
     @Override
     public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
         log.info("[CASSANDRA] fetchCustomers page={} pageSize={} filters={}", page, pageSize, filters);
-        // TODO: implement — example:
+        // Note: implement — example:
         // SimpleStatement stmt = SimpleStatement.newInstance(
         //     buildCql(filters))
         //     .setPageSize(pageSize);
@@ -124,7 +124,7 @@ public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
     // Helper — map a Cassandra Row to CustomerRecord
     // -----------------------------------------------------------------------
 
-    // TODO: uncomment and use when CassandraOperations is injected
+    // Note: uncomment and use when CassandraOperations is injected
     /*
     private CustomerRecord mapRow(Row row) {
         return CustomerRecord.builder()

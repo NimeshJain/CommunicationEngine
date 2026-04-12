@@ -96,6 +96,12 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- Email -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Jackson (transitive via spring-boot-starter-web, explicit for clarity) -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>

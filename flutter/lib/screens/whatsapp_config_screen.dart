@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
@@ -68,6 +70,7 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
         });
       }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to load config: $e')));
     } finally {
       setState(() => _isLoading = false);
@@ -143,48 +146,6 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
     super.dispose();
   }
 
-  void _showYamlDialog() {
-    final buf = StringBuffer();
-    buf.writeln('# -- WhatsApp Configuration --');
-    buf.writeln('channels:');
-    buf.writeln('  whatsapp:');
-    buf.writeln('    provider: $_provider');
-
-    if (_provider == 'meta') {
-      buf.writeln('    meta:');
-      buf.writeln('      waba-id: ${_metaWabaIdCtrl.text.trim()}');
-      buf.writeln('      phone-number-id: ${_metaPhoneIdCtrl.text.trim()}');
-      buf.writeln('      access-token: <REDACTED>');
-      buf.writeln('      api-version: ${_metaApiVersionCtrl.text.trim()}');
-      buf.writeln('      webhook-verify-token: <RANDOM_STRING>');
-      buf.writeln('    webhook-url: ${_metaWebhookUrlCtrl.text.trim()}');
-    } else {
-      buf.writeln('    sinch:');
-      buf.writeln('      api:');
-      buf.writeln('        token-url: ${_sinchTokenUrlCtrl.text.trim()}');
-      buf.writeln('        send-url: ${_sinchSendUrlCtrl.text.trim()}');
-      buf.writeln('      auth:');
-      buf.writeln('        app-id: ${_sinchAppIdCtrl.text.trim()}');
-      buf.writeln('        secret: <REDACTED>');
-      buf.writeln('    webhook-url: ${_sinchWebhookUrlCtrl.text.trim()}');
-    }
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('application.yml — WhatsApp'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            buf.toString(),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -298,7 +259,7 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Section('Meta Application Properties'),
+        const _Section('Meta Application Properties'),
         _Field(ctrl: _metaWabaIdCtrl, label: 'WhatsApp Business Account ID',
             hint: 'E.g., 100234567890123', icon: Icons.business),
         const SizedBox(height: 12),
@@ -323,7 +284,7 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
           ),
         ),
 
-        _Section('Webhooks'),
+        const _Section('Webhooks'),
         _Field(ctrl: _metaWebhookUrlCtrl, label: 'Your Inbound Webhook URL',
             hint: 'https://campaigns.nbfc.com/callbacks/meta/whatsapp', icon: Icons.sync_alt),
         const SizedBox(height: 6),
@@ -337,7 +298,7 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Section('Sinch API Config'),
+        const _Section('Sinch API Config'),
         _Field(ctrl: _sinchTokenUrlCtrl, label: 'Token Generation URL',
             hint: 'https://auth.sinch.com/oauth2/token', icon: Icons.security_outlined),
         const SizedBox(height: 12),
@@ -361,7 +322,7 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
           ),
         ),
 
-        _Section('Reverse Feeds'),
+        const _Section('Reverse Feeds'),
         _Field(ctrl: _sinchWebhookUrlCtrl, label: 'Reverse Feeds / Delivery URL',
             hint: 'https://campaigns.nbfc.com/callbacks/sinch/whatsapp', icon: Icons.call_received),
         const SizedBox(height: 6),

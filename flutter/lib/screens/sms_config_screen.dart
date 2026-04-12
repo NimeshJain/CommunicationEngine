@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
-
 /// SMS Gateway configuration screen.
 /// Targets the Sinch SMS Integration.
 class SmsConfigScreen extends StatefulWidget {
@@ -115,7 +113,7 @@ class _SmsConfigScreenState extends State<SmsConfigScreen> {
             ),
 
             // ── URLs ───────────────────────────────────────────────────────
-            _Section('API Endpoints (Sinch)'),
+            const _Section('API Endpoints (Sinch)'),
             _Field(ctrl: _tokenUrlCtrl, label: 'Token Generation URL',
                 hint: 'https://auth.sinch.com/oauth2/token', icon: Icons.security_outlined),
             const SizedBox(height: 12),
@@ -126,7 +124,7 @@ class _SmsConfigScreenState extends State<SmsConfigScreen> {
                 hint: 'https://campaigns.nbfc.com/callbacks/sinch/sms', icon: Icons.call_received),
 
             // ── Credentials ────────────────────────────────────────────────
-            _Section('Authentication Details'),
+            const _Section('Authentication Details'),
             _Field(ctrl: _servicePlanIdCtrl, label: 'Service Plan ID',
                 hint: 'Required for Sinch SMS API URL pathing', icon: Icons.badge_outlined),
             const SizedBox(height: 12),
@@ -149,7 +147,7 @@ class _SmsConfigScreenState extends State<SmsConfigScreen> {
             ),
 
             // ── Sender ID ──────────────────────────────────────────────────
-            _Section('Sender Configuration'),
+            const _Section('Sender Configuration'),
             _Field(ctrl: _defaultSenderIdCtrl, label: 'Default DLT/Sender ID',
                 hint: 'e.g. NBFCTX', icon: Icons.perm_identity),
             const SizedBox(height: 6),

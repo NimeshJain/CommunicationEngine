@@ -315,9 +315,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionLabel('Touchpoint'),
+          const _SectionLabel('Touchpoint'),
           DropdownButtonFormField<String>(
-            value: _selectedTouchpoint,
+            initialValue: _selectedTouchpoint,
             decoration: const InputDecoration(hintText: 'Select touchpoint'),
             items: kTouchpoints
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -325,7 +325,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedTouchpoint = val),
           ),
           const SizedBox(height: 20),
-          _SectionLabel('Channels'),
+          const _SectionLabel('Channels'),
           Wrap(
             spacing: 8, runSpacing: 8,
             children: kChannels.map((channel) {
@@ -335,11 +335,14 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
                 selected: selected,
                 onSelected: (val) {
                   setState(() {
-                    if (val) _selectedChannels.add(channel);
-                    else _selectedChannels.remove(channel);
+                    if (val) {
+                      _selectedChannels.add(channel);
+                    } else {
+                      _selectedChannels.remove(channel);
+                    }
                   });
                 },
-                selectedColor: AppTheme.primaryColor.withOpacity(0.2),
+                selectedColor: AppTheme.primaryColor.withValues(alpha: 0.2),
                 checkmarkColor: AppTheme.primaryColor,
                 labelStyle: TextStyle(
                   color: selected ? AppTheme.primaryColor : null,
@@ -349,9 +352,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             }).toList(),
           ),
           const SizedBox(height: 20),
-          _SectionLabel('Product Type'),
+          const _SectionLabel('Product Type'),
           DropdownButtonFormField<String>(
-            value: _selectedProductType,
+            initialValue: _selectedProductType,
             decoration: const InputDecoration(hintText: 'Select product type'),
             items: kProductTypes
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -359,9 +362,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedProductType = val ?? 'All'),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('Loan Status'),
+          const _SectionLabel('Loan Status'),
           DropdownButtonFormField<String>(
-            value: _selectedLoanStatus,
+            initialValue: _selectedLoanStatus,
             decoration: const InputDecoration(hintText: 'Select loan status'),
             items: kLoanStatuses
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -369,9 +372,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedLoanStatus = val ?? 'All'),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('DPD Bucket'),
+          const _SectionLabel('DPD Bucket'),
           DropdownButtonFormField<String>(
-            value: _selectedDpdBucket,
+            initialValue: _selectedDpdBucket,
             decoration: const InputDecoration(hintText: 'Select DPD bucket (optional)'),
             items: [
               const DropdownMenuItem<String>(value: null, child: Text('All buckets')),
@@ -380,9 +383,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedDpdBucket = val),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('Geography'),
+          const _SectionLabel('Geography'),
           DropdownButtonFormField<String>(
-            value: _selectedGeography ?? 'All',
+            initialValue: _selectedGeography ?? 'All',
             decoration: const InputDecoration(hintText: 'Select geography (optional)'),
             items: kGeographies
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -390,9 +393,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedGeography = val),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('Risk Grade'),
+          const _SectionLabel('Risk Grade'),
           DropdownButtonFormField<String>(
-            value: _selectedRiskGrade ?? 'All',
+            initialValue: _selectedRiskGrade ?? 'All',
             decoration: const InputDecoration(hintText: 'Select risk grade (optional)'),
             items: kRiskGrades
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -400,9 +403,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedRiskGrade = val),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('Customer Type'),
+          const _SectionLabel('Customer Type'),
           DropdownButtonFormField<String>(
-            value: _selectedCustomerType ?? 'All',
+            initialValue: _selectedCustomerType ?? 'All',
             decoration: const InputDecoration(hintText: 'Select customer type (optional)'),
             items: kCustomerTypes
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
@@ -410,13 +413,13 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onChanged: (val) => setState(() => _selectedCustomerType = val),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('Branch Code (optional)'),
+          const _SectionLabel('Branch Code (optional)'),
           TextFormField(
             controller: _branchController,
             decoration: const InputDecoration(hintText: 'e.g. BLR_001'),
           ),
           const SizedBox(height: 14),
-          _SectionLabel('Loan Amount Range (optional)'),
+          const _SectionLabel('Loan Amount Range (optional)'),
           Row(
             children: [
               Expanded(
@@ -461,7 +464,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _SectionLabel('Send Timing'),
+        const _SectionLabel('Send Timing'),
         Row(
           children: [
             Expanded(
@@ -505,9 +508,9 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
               style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
         ],
         const SizedBox(height: 20),
-        _SectionLabel('Priority'),
+        const _SectionLabel('Priority'),
         DropdownButtonFormField<String>(
-          value: _selectedPriority,
+          initialValue: _selectedPriority,
           decoration: const InputDecoration(hintText: 'Select priority'),
           items: kPriorities
               .map((p) => DropdownMenuItem(value: p, child: Text(p)))
@@ -535,6 +538,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
           title: const Text('Dry Run Mode'),
           subtitle: const Text('Test without sending actual messages'),
           value: _dryRun,
+          // ignore: deprecated_member_use
           activeColor: AppTheme.primaryColor,
           onChanged: (val) => setState(() => _dryRun = val),
           contentPadding: EdgeInsets.zero,
@@ -598,7 +602,7 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             ),
           ],
           const SizedBox(height: 20),
-          _SectionLabel('Campaign Name'),
+          const _SectionLabel('Campaign Name'),
           TextFormField(
             controller: _campaignNameController,
             decoration: const InputDecoration(hintText: 'e.g. Q4 EMI Reminder - Oct 2025'),
@@ -606,15 +610,15 @@ class _CampaignWizardScreenState extends State<CampaignWizardScreen> {
             onSaved: (val) => _campaignName = val?.trim() ?? '',
           ),
           const SizedBox(height: 16),
-          _SectionLabel('Language'),
+          const _SectionLabel('Language'),
           DropdownButtonFormField<String>(
-            value: _selectedLanguage,
+            initialValue: _selectedLanguage,
             decoration: const InputDecoration(hintText: 'Select language'),
             items: kLanguages.map((l) => DropdownMenuItem(value: l, child: Text(l))).toList(),
             onChanged: (val) => setState(() => _selectedLanguage = val ?? 'English'),
           ),
           const SizedBox(height: 16),
-          _SectionLabel('Sender ID'),
+          const _SectionLabel('Sender ID'),
           TextFormField(
             controller: _senderIdController,
             decoration: const InputDecoration(hintText: 'e.g. NBFCIN'),
@@ -766,7 +770,7 @@ class _ToggleCard extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.primaryColor.withOpacity(0.1) : Colors.grey.shade50,
+          color: selected ? AppTheme.primaryColor.withValues(alpha: 0.1) : Colors.grey.shade50,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
               color: selected ? AppTheme.primaryColor : Colors.grey.shade300,

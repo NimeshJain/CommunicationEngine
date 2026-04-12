@@ -29,7 +29,7 @@ public class CampaignOrchestratorService {
     private final ObjectMapper             objectMapper;
 
     private static final String TOPIC_OUTBOUND       = "comm.notification.outbound";
-    private static final String TOPIC_CAMPAIGN_STATUS = "comm.campaign.status";
+
 
     private static final Set<String> VALID_TOUCHPOINTS = Set.of(
         "EMI_REMINDER_7D", "EMI_REMINDER_3D", "EMI_REMINDER_1D",

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.nbfc.comm.router.service.ChannelConfigCacheService;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,44 +19,48 @@ import java.util.Map;
 /**
  * Adapter that sends WhatsApp messages via the Sinch Conversation API (v1).
  *
+ * <h3>Configuration precedence</h3>
+ * <ol>
+ *   <li>DB {@code channel_configs} row for channel {@code "whatsapp"}
+ *       (keys: {@code project_id}, {@code app_id}, {@code base_url})</li>
+ *   <li>YAML {@code sinch.wa.*} properties (static fallback for local dev)</li>
+ * </ol>
+ *
  * <p>Authentication is OAuth2; a fresh bearer token is obtained from
- * {@link SinchTokenService} before each (non-cached) call.
+ * {@link SinchTokenService} (which also reads credentials from the config cache).
  *
- * <p>The adapter builds a {@code template_message} payload compatible with
- * the Sinch Conversation API {@code /messages:send} endpoint.  Template
- * parameters are supplied as named parameters in the WhatsApp channel block.
- *
- * <p>Each call is protected by the {@code sinch-wa} Resilience4j circuit
- * breaker.
+ * <p>Each call is protected by the {@code sinch-wa} Resilience4j circuit breaker.
  */
 @Slf4j
 @Service
 public class SinchWhatsAppAdapter {
 
-    @Value("${sinch.wa.project-id}")
-    private String projectId;
+    // YAML fallbacks
+    @Value("${sinch.wa.project-id:}")
+    private String fallbackProjectId;
 
-    @Value("${sinch.wa.app-id}")
-    private String appId;
+    @Value("${sinch.wa.app-id:}")
+    private String fallbackAppId;
 
-    @Value("${sinch.wa.base-url}")
-    private String baseUrl;
+    @Value("${sinch.wa.base-url:https://us.conversation.api.sinch.com/v1}")
+    private String fallbackBaseUrl;
 
-    private final RestTemplate restTemplate;
-    private final ObjectMapper objectMapper;
-    private final SinchTokenService tokenService;
+    private final RestTemplate              restTemplate;
+    private final ObjectMapper              objectMapper;
+    private final SinchTokenService         tokenService;
+    private final ChannelConfigCacheService configCache;
 
     public SinchWhatsAppAdapter(RestTemplate restTemplate,
                                  ObjectMapper objectMapper,
-                                 SinchTokenService tokenService) {
-        this.restTemplate = restTemplate;
-        this.objectMapper = objectMapper;
-        this.tokenService = tokenService;
+                                 SinchTokenService tokenService,
+                                 ChannelConfigCacheService configCache) {
+        this.restTemplate  = restTemplate;
+        this.objectMapper  = objectMapper;
+        this.tokenService  = tokenService;
+        this.configCache   = configCache;
     }
 
-    // -----------------------------------------------------------------------
-    // Public API
-    // -----------------------------------------------------------------------
+    // ── Public API ────────────────────────────────────────────────────────────
 
     /**
      * Sends a WhatsApp template message via the Sinch Conversation API.
@@ -70,12 +75,16 @@ public class SinchWhatsAppAdapter {
     @CircuitBreaker(name = "sinch-wa", fallbackMethod = "sendWhatsAppFallback")
     public String sendWhatsApp(String mobile, String templateId,
                                Map<String, String> params, String messageMetadata) {
+        String projectId = configCache.getString("whatsapp", "project_id", fallbackProjectId);
+        String appId     = configCache.getString("whatsapp", "app_id",     fallbackAppId);
+        String baseUrl   = configCache.getString("whatsapp", "base_url",   fallbackBaseUrl);
+
         String url = baseUrl + "/projects/" + projectId + "/messages:send";
         log.debug("Sending WhatsApp via Sinch Conversation API: url={}, recipient={}, template={}",
                 url, mobile, templateId);
 
-        String token = tokenService.getAccessToken();
-        String payload = buildPayload(mobile, templateId, params, messageMetadata);
+        String token  = tokenService.getAccessToken();
+        String payload = buildPayload(appId, mobile, templateId, params, messageMetadata);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -92,8 +101,8 @@ public class SinchWhatsAppAdapter {
                         + " for recipient=" + mobile);
             }
 
-            JsonNode root = objectMapper.readTree(response.getBody());
-            String messageId = root.path("message_id").asText(null);
+            JsonNode root      = objectMapper.readTree(response.getBody());
+            String   messageId = root.path("message_id").asText(null);
             if (messageId == null || messageId.isBlank()) {
                 throw new SinchException("Sinch WA API response missing message_id for recipient=" + mobile);
             }
@@ -114,11 +123,8 @@ public class SinchWhatsAppAdapter {
         }
     }
 
-    /**
-     * Circuit-breaker fallback: logs the failure and rethrows as
-     * {@link SinchException} so the caller can route to DLQ.
-     */
-    @SuppressWarnings("unused")
+    /** Resilience4j fallback. */
+
     public String sendWhatsAppFallback(String mobile, String templateId,
                                        Map<String, String> params, String messageMetadata,
                                        Throwable t) {
@@ -126,31 +132,14 @@ public class SinchWhatsAppAdapter {
         throw new SinchException("Sinch WA circuit open — unable to send to " + mobile, t);
     }
 
-    // -----------------------------------------------------------------------
-    // Payload builder
-    // -----------------------------------------------------------------------
+    // ── Payload builder ───────────────────────────────────────────────────────
 
-    /**
-     * Constructs the JSON request body for the Sinch Conversation API
-     * {@code messages:send} endpoint.
-     *
-     * <p>Template parameters are placed under
-     * {@code message.template_message.channel_template.WHATSAPP.parameters}
-     * as a map of named substitutions.
-     *
-     * @param mobile          recipient in E.164 format
-     * @param templateId      WhatsApp template name
-     * @param params          placeholder name → value map (may be null/empty)
-     * @param messageMetadata opaque metadata string
-     * @return serialized JSON string
-     */
-    private String buildPayload(String mobile, String templateId,
+    private String buildPayload(String appId, String mobile, String templateId,
                                 Map<String, String> params, String messageMetadata) {
         try {
             ObjectNode root = objectMapper.createObjectNode();
             root.put("app_id", appId);
 
-            // --- recipient ---
             ObjectNode channelIdentity = objectMapper.createObjectNode();
             channelIdentity.put("channel", "WHATSAPP");
             channelIdentity.put("identity", mobile);
@@ -165,12 +154,10 @@ public class SinchWhatsAppAdapter {
             recipient.set("identified_by", identifiedBy);
             root.set("recipient", recipient);
 
-            // --- message / template ---
             ObjectNode whatsappBlock = objectMapper.createObjectNode();
             whatsappBlock.put("template_id", templateId);
             whatsappBlock.put("language_code", "en");
 
-            // parameters
             if (params != null && !params.isEmpty()) {
                 ObjectNode parametersNode = objectMapper.createObjectNode();
                 params.forEach(parametersNode::put);
@@ -187,7 +174,6 @@ public class SinchWhatsAppAdapter {
             message.set("template_message", templateMessage);
             root.set("message", message);
 
-            // --- metadata ---
             if (messageMetadata != null) {
                 root.put("message_metadata", messageMetadata);
             }
