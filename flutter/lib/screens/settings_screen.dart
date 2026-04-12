@@ -14,7 +14,7 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         children: [
           // ── Data Source ─────────────────────────────────────────────────
-          _SectionHeader('Data Source & Adapters'),
+          const _SectionHeader('Data Source & Adapters'),
           _SettingsTile(
             icon: Icons.storage_outlined,
             iconColor: const Color(0xFF1565C0),
@@ -29,7 +29,7 @@ class SettingsScreen extends StatelessWidget {
           ),
 
           // ── Channel Config ───────────────────────────────────────────────
-          _SectionHeader('Communication Channels'),
+          const _SectionHeader('Communication Channels'),
           _SettingsTile(
             icon: Icons.phone_in_talk_outlined,
             iconColor: const Color(0xFF2E7D32),
@@ -60,8 +60,8 @@ class SettingsScreen extends StatelessWidget {
           ),
 
           // ── About ────────────────────────────────────────────────────────
-          _SectionHeader('About'),
-          _SettingsTile(
+          const _SectionHeader('About'),
+          const _SettingsTile(
             icon: Icons.info_outline,
             iconColor: Colors.grey,
             title: 'Engine Version',
@@ -126,7 +126,7 @@ class _SettingsTile extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: iconColor.withOpacity(0.1),
+          color: iconColor.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Icon(icon, color: iconColor, size: 22),
@@ -141,7 +141,7 @@ class _SettingsTile extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: (badgeColor ?? Colors.blue).withOpacity(0.12),
+                color: (badgeColor ?? Colors.blue).withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(

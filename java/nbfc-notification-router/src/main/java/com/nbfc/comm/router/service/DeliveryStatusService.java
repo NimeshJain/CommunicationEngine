@@ -153,6 +153,53 @@ public class DeliveryStatusService {
         );
     }
 
+    /**
+     * Processes an IVR call-status callback from Exotel.
+     *
+     * <p>The canonical status is already resolved by {@link com.nbfc.comm.router.adapter.ivr.IvrWebhookController};
+     * this method handles DB update and Kafka publishing.
+     *
+     * @param callSid         Exotel CallSid (stored as {@code vendor_message_id})
+     * @param canonicalStatus DELIVERED | SENT | FAILED
+     * @param mobile          customer mobile that was dialled (for log lookup fallback)
+     * @param failedReason    human-readable reason when status is FAILED, else null
+     */
+    @Transactional
+    public void processIvrCallback(String callSid, String canonicalStatus,
+                                   String mobile, String failedReason) {
+        log.debug("Updating IVR status: callSid={}, status={}", callSid, canonicalStatus);
+
+        Optional<NotificationLog> logOpt = logRepository
+                .findFirstByVendorMessageIdOrderByIdDesc(callSid);
+
+        if (logOpt.isEmpty()) {
+            log.warn("No NotificationLog found for IVR callSid={}; skipping DB update", callSid);
+            publishStatusEvent(callSid, canonicalStatus, canonicalStatus, "ivr",
+                    null, null, mobile);
+            return;
+        }
+
+        NotificationLog notifLog = logOpt.get();
+        notifLog.setStatus(canonicalStatus);
+        if (failedReason != null) {
+            notifLog.setFailedReason(failedReason);
+        }
+        logRepository.save(notifLog);
+
+        log.info("IVR status updated: id={}, callSid={}, status={}",
+                notifLog.getId(), callSid, canonicalStatus);
+
+        publishStatusEvent(
+                callSid,
+                canonicalStatus,
+                canonicalStatus,
+                "ivr",
+                notifLog.getCampaignId(),
+                notifLog.getCustomerId(),
+                mobile
+        );
+    }
+
     // -----------------------------------------------------------------------
     // Internals
     // -----------------------------------------------------------------------

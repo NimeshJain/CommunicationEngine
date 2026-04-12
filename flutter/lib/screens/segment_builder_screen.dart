@@ -169,13 +169,13 @@ class _SegmentBuilderScreenState extends State<SegmentBuilderScreen> {
             onChanged: (v) => setState(() => _selectedCustomerType = v),
           ),
           const SizedBox(height: 8),
-          _FieldLabel('Branch Code (optional)'),
+          const _FieldLabel('Branch Code (optional)'),
           TextFormField(
             controller: _branchController,
             decoration: const InputDecoration(hintText: 'e.g. BLR_001'),
           ),
           const SizedBox(height: 14),
-          _FieldLabel('Loan Amount Range (optional)'),
+          const _FieldLabel('Loan Amount Range (optional)'),
           Row(
             children: [
               Expanded(
@@ -305,7 +305,7 @@ class _FilterDropdown extends StatelessWidget {
         children: [
           _FieldLabel(label),
           DropdownButtonFormField<String>(
-            value: value,
+            initialValue: value,
             decoration: InputDecoration(hintText: 'Select $label'),
             items: [
               if (nullable)

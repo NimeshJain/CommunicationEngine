@@ -77,8 +77,7 @@ public class SinchWebhookController {
                 log.debug("Processing SMS DLR: batchId={}, status={}, clientRef={}",
                         dlr.getId(), dlr.getStatus(), dlr.getClientReference());
 
-                // client_reference format: "eventId|dltTemplateId"
-                String eventId = extractEventId(dlr.getClientReference());
+
 
                 deliveryStatusService.updateSmsStatus(
                         dlr.getId(),
@@ -159,18 +158,6 @@ public class SinchWebhookController {
     // Helpers
     // -----------------------------------------------------------------------
 
-    /**
-     * Extracts the event ID from the composite client reference string.
-     * Expected format: {@code "<eventId>|<dltTemplateId>"}.
-     *
-     * @param clientReference the raw client_reference value from the DLR
-     * @return the event ID portion, or the full string if the separator is absent
-     */
-    private String extractEventId(String clientReference) {
-        if (clientReference == null) return null;
-        int idx = clientReference.indexOf('|');
-        return idx >= 0 ? clientReference.substring(0, idx) : clientReference;
-    }
 
     // -----------------------------------------------------------------------
     // Request / Response POJOs — SMS

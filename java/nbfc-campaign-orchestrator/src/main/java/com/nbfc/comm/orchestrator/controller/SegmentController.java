@@ -1,6 +1,6 @@
 package com.nbfc.comm.orchestrator.controller;
 
-import com.nbfc.comm.orchestrator.domain.CampaignRequest;
+
 import com.nbfc.comm.orchestrator.service.SegmentQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

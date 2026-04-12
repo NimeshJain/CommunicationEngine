@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 
 /// Email Gateway configuration screen.
@@ -170,7 +172,7 @@ class _EmailConfigScreenState extends State<EmailConfigScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Section('SMTP Connection'),
+        const _Section('SMTP Connection'),
         Row(children: [
           Expanded(
             flex: 2,
@@ -192,7 +194,7 @@ class _EmailConfigScreenState extends State<EmailConfigScreen> {
           onChanged: (v) => setState(() => _smtpTls = v),
         ),
 
-        _Section('Authentication & Sender'),
+        const _Section('Authentication & Sender'),
         _Field(ctrl: _smtpUserCtrl, label: 'Username', hint: 'user@nbfc.com', icon: Icons.person_outline),
         const SizedBox(height: 12),
         TextFormField(
@@ -218,7 +220,7 @@ class _EmailConfigScreenState extends State<EmailConfigScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Section('API Configuration'),
+        const _Section('API Configuration'),
         _Field(ctrl: _apiUrlCtrl, label: 'Provider API URL',
             hint: 'https://api.sendgrid.com/v3/mail/send', icon: Icons.link),
         const SizedBox(height: 12),
@@ -236,7 +238,7 @@ class _EmailConfigScreenState extends State<EmailConfigScreen> {
           ),
         ),
 
-        _Section('Sender Identity'),
+        const _Section('Sender Identity'),
         _Field(ctrl: _apiFromCtrl, label: 'Default \'From\' Address', hint: 'no-reply@nbfc.com', icon: Icons.alternate_email),
       ],
     );

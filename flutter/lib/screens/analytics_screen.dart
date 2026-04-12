@@ -3,7 +3,6 @@ import 'package:fl_chart/fl_chart.dart';
 import '../services/api_service.dart';
 import '../models/analytics_models.dart';
 import '../models/campaign_model.dart';
-import 'dart:math';
 
 class AnalyticsScreen extends StatefulWidget {
   const AnalyticsScreen({super.key});
@@ -136,7 +135,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                   BarChartData(
                     alignment: BarChartAlignment.spaceAround,
                     maxY: 100,
-                    barTouchData: BarTouchData(enabled: true),
+                    barTouchData: const BarTouchData(enabled: true),
                     titlesData: FlTitlesData(
                       show: true,
                       bottomTitles: AxisTitles(
@@ -153,9 +152,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                           },
                         ),
                       ),
-                      leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     ),
                     borderData: FlBorderData(show: false),
                     barGroups: _overallSummary.asMap().entries.map((entry) {
@@ -302,7 +301,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                 padding: const EdgeInsets.only(right: 24.0, left: 16.0, top: 24, bottom: 16),
                 child: LineChart(
                   LineChartData(
-                    gridData: FlGridData(show: true, drawVerticalLine: false),
+                    gridData: const FlGridData(show: true, drawVerticalLine: false),
                     titlesData: FlTitlesData(
                       show: true,
                       bottomTitles: AxisTitles(
@@ -324,8 +323,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                           },
                         ),
                       ),
-                      topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     ),
                     borderData: FlBorderData(show: false),
                     minX: 0,
@@ -339,10 +338,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> with SingleTickerProv
                         color: Colors.deepPurple,
                         barWidth: 4,
                         isStrokeCapRound: true,
-                        dotData: FlDotData(show: true),
+                        dotData: const FlDotData(show: true),
                         belowBarData: BarAreaData(
                           show: true,
-                          color: Colors.deepPurple.withOpacity(0.15),
+                          color: Colors.deepPurple.withValues(alpha: 0.15),
                         ),
                       ),
                     ],
