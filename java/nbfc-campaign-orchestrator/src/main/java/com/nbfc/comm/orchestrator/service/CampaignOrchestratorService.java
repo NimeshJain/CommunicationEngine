@@ -264,6 +264,10 @@ public class CampaignOrchestratorService {
         if (filters.getRiskGrade()    != null) map.put("risk_grade",    filters.getRiskGrade());
         if (filters.getLoanAmount()   != null) map.put("loan_amount",   filters.getLoanAmount());
         if (filters.getCustomerType() != null) map.put("customer_type", filters.getCustomerType());
+
+        // Include any dynamic/custom filters for legacy schema mapping
+        map.putAll(filters.getDynamicFilters());
+
         return map;
     }
 }

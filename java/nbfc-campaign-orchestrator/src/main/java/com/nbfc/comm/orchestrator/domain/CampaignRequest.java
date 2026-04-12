@@ -121,6 +121,23 @@ public class CampaignRequest {
         /** Customer type: INDIVIDUAL, SME, CORPORATE. */
         @JsonProperty("customer_type")
         private String customerType;
+
+        /**
+         * Capture any non-predefined eligibility criteria for dynamic schema mapping.
+         */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private final java.util.Map<String, String> dynamicFilters = new java.util.HashMap<>();
+
+        @com.fasterxml.jackson.annotation.JsonAnySetter
+        public void addDynamicFilter(String key, String value) {
+            if (value != null) {
+                dynamicFilters.put(key, value);
+            }
+        }
+
+        public java.util.Map<String, String> getDynamicFilters() {
+            return dynamicFilters;
+        }
     }
 
     @Data

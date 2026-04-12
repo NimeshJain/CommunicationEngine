@@ -30,7 +30,6 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "customer-segment.adapter", havingValue = "mock", matchIfMissing = true)
 public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
     private static final int MOCK_TOTAL = 50;
@@ -47,13 +46,13 @@ public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
     }
 
     @Override
-    public int estimateSegmentSize(Map<String, String> filters) {
+    public int estimateSegmentSize(Map<String, String> filters, SegmentSourceConfig config) {
         log.debug("[MOCK] Estimating segment size for filters={}", filters);
         return (int) buildMockCustomers().stream().filter(c -> matchesFilters(c, filters)).count();
     }
 
     @Override
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
+    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
         log.debug("[MOCK] Fetching customers page={} pageSize={} filters={}", page, pageSize, filters);
 
         List<CustomerRecord> all = buildMockCustomers().stream()

@@ -31,40 +31,45 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SegmentQueryService {
 
-    private final CustomerSegmentAdapter adapter;
+    private final List<CustomerSegmentAdapter> adapters;
+    private final SegmentConfigService configService;
 
     /**
-     * Fetch a page of customers matching the given segment filters.
-     *
-     * @param segmentFilters key-value filter criteria (may be empty — fetch all)
-     * @param page           zero-based page index
-     * @param pageSize       maximum number of records per page
-     * @return list of matching {@link CustomerRecord}; empty signals end of data
+     * Resolves the active adapter based on database configuration or provided config.
      */
+    private CustomerSegmentAdapter resolveAdapter(SegmentSourceConfig config) {
+        String type = (config != null) ? config.getAdapterType() : configService.getActiveConfig().getAdapterType();
+        return adapters.stream()
+                .filter(a -> a.getName().equalsIgnoreCase(type))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No adapter found for name: " + type));
+    }
+
     public List<CustomerRecord> fetchCustomers(Map<String, String> segmentFilters,
+                                               SegmentSourceConfig config,
                                                int page, int pageSize) {
+        CustomerSegmentAdapter adapter = resolveAdapter(config);
         log.debug("[SEGMENT] fetchCustomers adapter={} page={} pageSize={} filters={}",
                 adapter.getName(), page, pageSize, segmentFilters);
-        return adapter.fetchCustomers(segmentFilters, page, pageSize);
+        return adapter.fetchCustomers(segmentFilters, config, page, pageSize);
     }
 
-    /**
-     * Estimate the total number of customers matching the segment filters
-     * without fetching all rows. Used to populate {@code Campaign.estimatedReach}.
-     *
-     * @param segmentFilters key-value filter criteria
-     * @return approximate count of customers in the segment
-     */
-    public int estimateSegmentSize(Map<String, String> segmentFilters) {
+    public List<CustomerRecord> fetchCustomers(Map<String, String> segmentFilters, int page, int pageSize) {
+        return fetchCustomers(segmentFilters, null, page, pageSize);
+    }
+
+    public int estimateSegmentSize(Map<String, String> segmentFilters, SegmentSourceConfig config) {
+        CustomerSegmentAdapter adapter = resolveAdapter(config);
         log.debug("[SEGMENT] estimateSegmentSize adapter={} filters={}",
                 adapter.getName(), segmentFilters);
-        return adapter.estimateSegmentSize(segmentFilters);
+        return adapter.estimateSegmentSize(segmentFilters, config);
     }
 
-    /**
-     * Returns the name of the currently active adapter (for admin / observability).
-     */
+    public int estimateSegmentSize(Map<String, String> segmentFilters) {
+        return estimateSegmentSize(segmentFilters, null);
+    }
+
     public String getActiveAdapterName() {
-        return adapter.getName();
+        return resolveAdapter(null).getName();
     }
 }

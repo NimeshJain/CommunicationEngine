@@ -1,17 +1,11 @@
-package com.nbfc.comm.orchestrator.service.adapter;
-
-import com.nbfc.comm.orchestrator.config.DataSourceAdapterProperties;
-import com.nbfc.comm.orchestrator.domain.CustomerRecord;
+import com.nbfc.comm.orchestrator.domain.SegmentSourceConfig;
 import com.nbfc.comm.orchestrator.service.CustomerSegmentAdapter;
+import com.nbfc.comm.orchestrator.service.SegmentConfigService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
-
-import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -45,83 +39,97 @@ import java.util.*;
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "customer-segment.adapter", havingValue = "postgresql")
 public class PostgreSqlCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
-    private final DataSourceAdapterProperties props;
-    private JdbcTemplate jdbc;
+    private final SegmentConfigService configService;
 
-    public PostgreSqlCustomerSegmentAdapter(DataSourceAdapterProperties props) {
-        this.props = props;
-    }
-
-    @PostConstruct
-    void init() {
-        DataSourceAdapterProperties.Source src = props.getSource();
-        DriverManagerDataSource ds = new DriverManagerDataSource();
-        ds.setDriverClassName(
-                StringUtils.hasText(src.getDriverClassName())
-                        ? src.getDriverClassName() : "org.postgresql.Driver");
-        ds.setUrl(src.getJdbcUrl());
-        ds.setUsername(src.getUsername());
-        ds.setPassword(src.getPassword());
-        this.jdbc = new JdbcTemplate(ds);
-        log.info("[POSTGRESQL-ADAPTER] Initialised. table={} url={}",
-                src.getTableName(), src.getJdbcUrl());
+    public PostgreSqlCustomerSegmentAdapter(SegmentConfigService configService) {
+        this.configService = configService;
     }
 
     @Override
     public String getName() { return "postgresql"; }
 
     @Override
-    public int estimateSegmentSize(Map<String, String> filters) {
-        WhereClause wc = buildWhere(filters);
-        String sql = "SELECT COUNT(*) FROM " + props.getSource().getTableName() + wc.sql;
+    public int estimateSegmentSize(Map<String, String> filters, SegmentSourceConfig config) {
+        SegmentSourceConfig cfg = (config != null) ? config : configService.getActiveConfig();
+        JdbcTemplate jdbc = configService.getJdbcTemplate(cfg);
+
+        WhereClause wc = buildWhere(filters, cfg);
+        String sql = "SELECT COUNT(*) FROM " + cfg.getSourceExpression() + wc.sql;
+
         log.debug("[POSTGRESQL] estimateSegmentSize sql={} params={}", sql, wc.params);
         Integer count = jdbc.queryForObject(sql, Integer.class, wc.params.toArray());
         return count != null ? count : 0;
     }
 
     @Override
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
-        WhereClause wc = buildWhere(filters);
+    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
+        SegmentSourceConfig cfg = (config != null) ? config : configService.getActiveConfig();
+        JdbcTemplate jdbc = configService.getJdbcTemplate(cfg);
+
+        WhereClause wc = buildWhere(filters, cfg);
         List<Object> params = new ArrayList<>(wc.params);
         params.add(pageSize);
         params.add((long) page * pageSize);
-        String sql = "SELECT * FROM " + props.getSource().getTableName()
+
+        String sql = "SELECT * FROM " + cfg.getSourceExpression()
                 + wc.sql + " LIMIT ? OFFSET ?";
+
         log.debug("[POSTGRESQL] fetchCustomers page={} pageSize={} sql={}", page, pageSize, sql);
-        return jdbc.query(sql, new CustomerRowMapper(props.getSource()), params.toArray());
+        return jdbc.query(sql, new CustomerRowMapper(cfg), params.toArray());
     }
 
     // ── Where clause builder ───────────────────────────────────────────────
 
-    private WhereClause buildWhere(Map<String, String> filters) {
+    private WhereClause buildWhere(Map<String, String> filters, SegmentSourceConfig config) {
         if (filters == null || filters.isEmpty()) return new WhereClause("", List.of());
 
-        DataSourceAdapterProperties.Source src = props.getSource();
         StringBuilder sb = new StringBuilder(" WHERE 1=1");
         List<Object> params = new ArrayList<>();
 
         filters.forEach((key, value) -> {
             if (!StringUtils.hasText(value)) return;
-            switch (key) {
-                case "product_type" -> { sb.append(" AND ").append(src.col("productType")).append(" = ?"); params.add(value); }
-                case "loan_status"  -> { sb.append(" AND ").append(src.col("loanStatus")).append(" = ?"); params.add(value); }
-                case "geography"    -> { sb.append(" AND ").append(src.col("geography")).append(" = ?"); params.add(value); }
-                case "branch"       -> { sb.append(" AND ").append(src.col("branchCode")).append(" = ?"); params.add(value); }
-                case "risk_grade"   -> { sb.append(" AND ").append(src.col("riskGrade")).append(" = ?"); params.add(value); }
-                case "dpd_bucket"   -> appendDpdFilter(sb, params, value, src);
-                case "loan_amount"  -> appendLoanAmountFilter(sb, params, value, src);
-                default -> log.debug("[POSTGRESQL] Ignoring unknown filter key={}", key);
+
+            // 1. Handle "Special" legacy filters first (DPD buckets, Loan ranges)
+            if ("dpd_bucket".equalsIgnoreCase(key)) {
+                appendDpdFilter(sb, params, value, config);
+                return;
+            }
+            if ("loan_amount".equalsIgnoreCase(key)) {
+                appendLoanAmountFilter(sb, params, value, config);
+                return;
+            }
+
+            // 2. Resolve logical key to physical column
+            String logicalName = toCamelCase(key);
+            String physicalCol = col(config, logicalName);
+
+            // 3. Dynamic clause generation
+            if (value.contains("-") && !value.startsWith("-")) {
+                String[] parts = value.split("-");
+                if (parts.length == 2) {
+                    sb.append(" AND ").append(physicalCol).append(" BETWEEN ? AND ?");
+                    params.add(parts[0].trim());
+                    params.add(parts[1].trim());
+                }
+            } else if (value.contains(",") || value.contains("|")) {
+                String[] items = value.split("[,|]");
+                sb.append(" AND ").append(physicalCol).append(" IN (")
+                  .append(String.join(",", Collections.nCopies(items.length, "?")))
+                  .append(")");
+                for (String item : items) params.add(item.trim());
+            } else {
+                sb.append(" AND ").append(physicalCol).append(" = ?");
+                params.add(value);
             }
         });
         return new WhereClause(sb.toString(), params);
     }
 
     private void appendDpdFilter(StringBuilder sb, List<Object> params, String bucket,
-                                  DataSourceAdapterProperties.Source src) {
-        String col = src.col("currentDpd");
+                                  SegmentSourceConfig config) {
+        String col = col(config, "currentDpd");
         switch (bucket) {
             case "0"    -> { sb.append(" AND ").append(col).append(" = ?"); params.add(0); }
             case "1-30" -> { sb.append(" AND ").append(col).append(" BETWEEN ? AND ?"); params.add(1); params.add(30); }
@@ -133,8 +141,8 @@ public class PostgreSqlCustomerSegmentAdapter implements CustomerSegmentAdapter 
     }
 
     private void appendLoanAmountFilter(StringBuilder sb, List<Object> params, String range,
-                                         DataSourceAdapterProperties.Source src) {
-        String col = src.col("outstandingAmount");
+                                         SegmentSourceConfig config) {
+        String col = col(config, "outstandingAmount");
         String[] parts = range.split("-");
         if (parts.length == 2) {
             try {
@@ -147,37 +155,60 @@ public class PostgreSqlCustomerSegmentAdapter implements CustomerSegmentAdapter 
         }
     }
 
+    private String col(SegmentSourceConfig config, String logicalName) {
+        return config.getColumnMappings().getOrDefault(logicalName, logicalName);
+    }
+
     private record WhereClause(String sql, List<Object> params) {}
+
+    private String toCamelCase(String s) {
+        if (!s.contains("_")) return s;
+        StringBuilder sb = new StringBuilder();
+        boolean nextUpper = false;
+        for (char c : s.toCharArray()) {
+            if (c == '_') {
+                nextUpper = true;
+            } else {
+                sb.append(nextUpper ? Character.toUpperCase(c) : c);
+                nextUpper = false;
+            }
+        }
+        return sb.toString();
+    }
 
     // ── Row mapper ─────────────────────────────────────────────────────────
 
     private static class CustomerRowMapper implements RowMapper<CustomerRecord> {
-        private final DataSourceAdapterProperties.Source src;
-        CustomerRowMapper(DataSourceAdapterProperties.Source src) { this.src = src; }
+        private final SegmentSourceConfig config;
+        CustomerRowMapper(SegmentSourceConfig config) { this.config = config; }
 
         @Override
         public CustomerRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
             return CustomerRecord.builder()
-                    .customerId(getString(rs, src.col("customerId")))
-                    .mobile(getString(rs, src.col("mobile")))
-                    .email(getString(rs, src.col("email")))
-                    .activeLoanId(getString(rs, src.col("activeLoanId")))
-                    .emiAmount(getBigDecimal(rs, src.col("emiAmount")))
-                    .nextDueDate(getLocalDate(rs, src.col("nextDueDate")))
-                    .outstandingAmount(getBigDecimal(rs, src.col("outstandingAmount")))
-                    .currentDpd(getInt(rs, src.col("currentDpd")))
-                    .smsConsent(getBoolean(rs, src.col("smsConsent")))
-                    .whatsappConsent(getBoolean(rs, src.col("whatsappConsent")))
-                    .emailConsent(getBoolean(rs, src.col("emailConsent")))
-                    .pushConsent(getBoolean(rs, src.col("pushConsent")))
-                    .ivrConsent(getBoolean(rs, src.col("ivrConsent")))
-                    .isDnd(getBoolean(rs, src.col("isDnd")))
-                    .riskGrade(getString(rs, src.col("riskGrade")))
-                    .branchCode(getString(rs, src.col("branchCode")))
-                    .productType(getString(rs, src.col("productType")))
-                    .loanStatus(getString(rs, src.col("loanStatus")))
-                    .geography(getString(rs, src.col("geography")))
+                    .customerId(getString(rs, col("customerId")))
+                    .mobile(getString(rs, col("mobile")))
+                    .email(getString(rs, col("email")))
+                    .activeLoanId(getString(rs, col("activeLoanId")))
+                    .emiAmount(getBigDecimal(rs, col("emiAmount")))
+                    .nextDueDate(getLocalDate(rs, col("nextDueDate")))
+                    .outstandingAmount(getBigDecimal(rs, col("outstandingAmount")))
+                    .currentDpd(getInt(rs, col("currentDpd")))
+                    .smsConsent(getBoolean(rs, col("smsConsent")))
+                    .whatsappConsent(getBoolean(rs, col("whatsappConsent")))
+                    .emailConsent(getBoolean(rs, col("emailConsent")))
+                    .pushConsent(getBoolean(rs, col("pushConsent")))
+                    .ivrConsent(getBoolean(rs, col("ivrConsent")))
+                    .isDnd(getBoolean(rs, col("isDnd")))
+                    .riskGrade(getString(rs, col("riskGrade")))
+                    .branchCode(getString(rs, col("branchCode")))
+                    .productType(getString(rs, col("productType")))
+                    .loanStatus(getString(rs, col("loanStatus")))
+                    .geography(getString(rs, col("geography")))
                     .build();
+        }
+
+        private String col(String logicalName) {
+            return config.getColumnMappings().getOrDefault(logicalName, logicalName);
         }
 
         private String getString(ResultSet rs, String col) {

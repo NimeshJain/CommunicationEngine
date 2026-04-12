@@ -1,18 +1,14 @@
-package com.nbfc.comm.orchestrator.controller;
-
-import com.nbfc.comm.orchestrator.config.DataSourceAdapterProperties;
+import com.nbfc.comm.orchestrator.domain.SegmentSourceConfig;
+import com.nbfc.comm.orchestrator.service.SegmentConfigService;
 import com.nbfc.comm.orchestrator.service.SegmentQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -29,7 +25,7 @@ import java.util.Map;
 @Tag(name = "Admin", description = "Administrative endpoints for data source and adapter management")
 public class AdminController {
 
-    private final DataSourceAdapterProperties adapterProperties;
+    private final SegmentConfigService configService;
     private final SegmentQueryService segmentQueryService;
 
     /**
@@ -41,14 +37,13 @@ public class AdminController {
     @GetMapping("/datasource-status")
     @Operation(summary = "Get current data source adapter status and configuration")
     public ResponseEntity<Map<String, Object>> getDataSourceStatus() {
-        DataSourceAdapterProperties.Source src = adapterProperties.getSource();
-        String adapterType = adapterProperties.getAdapter();
+        SegmentSourceConfig config = configService.getActiveConfig();
+        String adapterType = config.getAdapterType();
 
         boolean connected = false;
         String connectionError = null;
         int estimatedRecords = 0;
 
-        // Perform a live connectivity check via a lightweight count query
         try {
             estimatedRecords = segmentQueryService.estimateSegmentSize(Map.of());
             connected = true;
@@ -62,34 +57,56 @@ public class AdminController {
         response.put("connected", connected);
         response.put("estimated_total_records", estimatedRecords);
         response.put("last_checked", Instant.now().toString());
-        if (connectionError != null) {
-            response.put("connection_error", connectionError);
+        if (connectionError != null) response.put("connection_error", connectionError);
+
+        Map<String, Object> details = new LinkedHashMap<>();
+        if ("mongodb".equalsIgnoreCase(adapterType)) {
+            details.put("database", config.getMongoDatabase());
+            details.put("collection", config.getMongoCollection());
+            details.put("uri_masked", maskSecret(config.getMongoUri()));
+        } else if (!"mock".equalsIgnoreCase(adapterType) && !"cassandra".equalsIgnoreCase(adapterType)) {
+            details.put("source_expression", config.getSourceExpression());
+            details.put("jdbc_url_masked", maskJdbcUrl(config.getJdbcUrl()));
+            details.put("driver", config.getDriverClassName());
+            details.put("username", config.getUsername());
         }
 
-        // Config details (sanitised)
-        Map<String, Object> config = new LinkedHashMap<>();
-        config.put("page_size", adapterProperties.getPageSize());
-
-        if ("mongodb".equals(adapterType)) {
-            config.put("database", src.getMongoDatabase());
-            config.put("collection", src.getMongoCollection());
-            config.put("uri_masked", maskSecret(src.getMongoUri()));
-        } else if (!"mock".equals(adapterType) && !"cassandra".equals(adapterType)) {
-            config.put("table_name", src.getTableName());
-            config.put("jdbc_url_masked", maskJdbcUrl(src.getJdbcUrl()));
-            config.put("driver", src.getDriverClassName());
-        }
-
-        // Column mappings (full — not sensitive)
-        config.put("column_mappings", src.getColumnMappings());
-        response.put("config", config);
+        details.put("column_mappings", config.getColumnMappings());
+        response.put("config", details);
 
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping("/datasource-config")
+    @Operation(summary = "Update the active data source configuration at runtime")
+    public ResponseEntity<SegmentSourceConfig> updateConfig(@RequestBody SegmentSourceConfig config) {
+        log.info("[ADMIN] Updating dynamic data source config. Type={}", config.getAdapterType());
+        return ResponseEntity.ok(configService.saveConfig(config));
+    }
+
+    @PostMapping("/datasource-test")
+    @Operation(summary = "Test a data source configuration without saving it")
+    public ResponseEntity<Map<String, Object>> testConfig(@RequestBody SegmentSourceConfig config) {
+        log.info("[ADMIN] Testing data source config. Type={}", config.getAdapterType());
+        Map<String, Object> result = new LinkedHashMap<>();
+        try {
+            // Perform a live count check using the provided (unsaved) config
+            int count = segmentQueryService.estimateSegmentSize(Map.of(), config);
+            
+            result.put("success", true);
+            result.put("matching_records", count);
+            result.put("message", "Connectivity successful. Found " + count + " records.");
+        } catch (Exception e) {
+            log.error("[ADMIN] Connection test failed for type={}", config.getAdapterType(), e);
+            result.put("success", false);
+            result.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        return ResponseEntity.ok(result);
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────────
 
-    /** Shows host/db but hides auth credentials from URLs like jdbc:postgresql://user:pass@host/db */
+    /** Shows host/db but hides auth credentials from URLs */
     private String maskJdbcUrl(String url) {
         if (url == null) return null;
         return url.replaceAll("://[^@]*@", "://*****@");

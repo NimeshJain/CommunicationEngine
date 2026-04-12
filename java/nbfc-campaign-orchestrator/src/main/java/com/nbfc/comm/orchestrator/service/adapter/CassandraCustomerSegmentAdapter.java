@@ -68,7 +68,6 @@ import java.util.Map;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "customer-segment.adapter", havingValue = "cassandra")
 public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
     // Note: inject CassandraOperations when wiring production
@@ -87,37 +86,17 @@ public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
      * if counts are refreshed nightly.  Avoid {@code SELECT COUNT(*)} on large tables.
      */
     @Override
-    public int estimateSegmentSize(Map<String, String> filters) {
+    public int estimateSegmentSize(Map<String, String> filters, SegmentSourceConfig config) {
         log.info("[CASSANDRA] estimateSegmentSize called with filters={}", filters);
-        // Note: implement — example:
-        // String cql = "SELECT segment_count FROM nbfc_customers.segment_estimates WHERE filter_key = ?";
-        // return cassandraOps.queryForObject(cql, Integer.class, buildFilterKey(filters));
         throw new UnsupportedOperationException(
-                "CassandraCustomerSegmentAdapter.estimateSegmentSize not implemented yet. " +
-                "Set customer-segment.adapter=mock for local development.");
+                "CassandraCustomerSegmentAdapter.estimateSegmentSize not implemented yet.");
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Implementation note: use the DataStax driver's {@code PagingState} to
-     * efficiently page through large result sets without offset-based pagination,
-     * which degrades on Cassandra for large offsets.
-     */
     @Override
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
+    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
         log.info("[CASSANDRA] fetchCustomers page={} pageSize={} filters={}", page, pageSize, filters);
-        // Note: implement — example:
-        // SimpleStatement stmt = SimpleStatement.newInstance(
-        //     buildCql(filters))
-        //     .setPageSize(pageSize);
-        // ResultSet rs = cassandraOps.getCqlOperations().queryForResultSet(stmt);
-        // return StreamSupport.stream(rs.spliterator(), false)
-        //     .map(this::mapRow)
-        //     .collect(Collectors.toList());
         throw new UnsupportedOperationException(
-                "CassandraCustomerSegmentAdapter.fetchCustomers not implemented yet. " +
-                "Set customer-segment.adapter=mock for local development.");
+                "CassandraCustomerSegmentAdapter.fetchCustomers not implemented yet.");
     }
 
     // -----------------------------------------------------------------------
