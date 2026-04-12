@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/api_service.dart';
+
 /// WhatsApp Gateway configuration screen.
 /// Supports both Direct Meta Integration and Sinch Proxy.
 class WhatsAppConfigScreen extends StatefulWidget {
@@ -11,6 +13,8 @@ class WhatsAppConfigScreen extends StatefulWidget {
 
 class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _apiService = ApiService();
+  bool _isLoading = false;
 
   String _provider = 'meta'; // 'meta' or 'sinch'
 
@@ -29,6 +33,106 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
   final _sinchAppIdCtrl = TextEditingController();
   final _sinchSecretCtrl = TextEditingController();
   bool _showSinchSecret = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConfig();
+  }
+
+  Future<void> _loadConfig() async {
+    setState(() => _isLoading = true);
+    try {
+      final data = await _apiService.getChannelConfig('whatsapp');
+      if (data.isNotEmpty) {
+        setState(() {
+          _provider = data['provider'] as String? ?? 'meta';
+          final config = data['config'] as Map<String, dynamic>? ?? {};
+          if (_provider == 'meta') {
+            final metaOpts = config['meta'] as Map<String, dynamic>? ?? {};
+            _metaWabaIdCtrl.text = metaOpts['waba-id']?.toString() ?? '';
+            _metaPhoneIdCtrl.text = metaOpts['phone-number-id']?.toString() ?? '';
+            _metaTokenCtrl.text = metaOpts['access-token']?.toString() ?? '';
+            _metaApiVersionCtrl.text = metaOpts['api-version']?.toString() ?? 'v18.0';
+            _metaWebhookUrlCtrl.text = config['webhook-url']?.toString() ?? '';
+          } else {
+            final sinchOpts = config['sinch'] as Map<String, dynamic>? ?? {};
+            final apiOpts = sinchOpts['api'] as Map<String, dynamic>? ?? {};
+            final authOpts = sinchOpts['auth'] as Map<String, dynamic>? ?? {};
+            _sinchTokenUrlCtrl.text = apiOpts['token-url']?.toString() ?? '';
+            _sinchSendUrlCtrl.text = apiOpts['send-url']?.toString() ?? '';
+            _sinchAppIdCtrl.text = authOpts['app-id']?.toString() ?? '';
+            _sinchSecretCtrl.text = authOpts['secret']?.toString() ?? '';
+            _sinchWebhookUrlCtrl.text = config['webhook-url']?.toString() ?? '';
+          }
+        });
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to load config: $e')));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Map<String, dynamic> _buildConfigMap() {
+    if (_provider == 'meta') {
+      return {
+        'meta': {
+          'waba-id': _metaWabaIdCtrl.text.trim(),
+          'phone-number-id': _metaPhoneIdCtrl.text.trim(),
+          'access-token': _metaTokenCtrl.text.trim(),
+          'api-version': _metaApiVersionCtrl.text.trim(),
+        },
+        'webhook-url': _metaWebhookUrlCtrl.text.trim(),
+      };
+    } else {
+      return {
+        'sinch': {
+          'api': {
+            'token-url': _sinchTokenUrlCtrl.text.trim(),
+            'send-url': _sinchSendUrlCtrl.text.trim(),
+          },
+          'auth': {
+            'app-id': _sinchAppIdCtrl.text.trim(),
+            'secret': _sinchSecretCtrl.text.trim(),
+          }
+        },
+        'webhook-url': _sinchWebhookUrlCtrl.text.trim(),
+      };
+    }
+  }
+
+  Future<void> _saveConfig() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isLoading = true);
+    try {
+      await _apiService.saveChannelConfig('whatsapp', _provider, _buildConfigMap());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Configuration saved to database!'), backgroundColor: Colors.green),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _testConnection() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isLoading = true);
+    try {
+      final res = await _apiService.testChannelConfig('whatsapp', _provider, _buildConfigMap());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['message'] ?? 'Test Successful'), backgroundColor: Colors.green),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Test failed: $e')));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -89,9 +193,9 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
         title: const Text('WhatsApp Configuration'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.code),
-            tooltip: 'Generate YAML snippet',
-            onPressed: _showYamlDialog,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Reload configuration',
+            onPressed: _loadConfig,
           ),
         ],
       ),
@@ -151,16 +255,38 @@ class _WhatsAppConfigScreenState extends State<WhatsAppConfigScreen> {
             if (_provider == 'meta') _buildMetaForm() else _buildSinchForm(),
 
             const SizedBox(height: 32),
-            ElevatedButton.icon(
-              onPressed: _showYamlDialog,
-              icon: const Icon(Icons.file_copy_outlined),
-              label: const Text('Generate application.yml Snippet'),
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: Colors.teal.shade700,
-                foregroundColor: Colors.white,
+            if (_isLoading)
+              const Center(child: CircularProgressIndicator())
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _testConnection,
+                      icon: const Icon(Icons.cell_tower),
+                      label: const Text('Test Connection'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        foregroundColor: Colors.teal.shade700,
+                        side: BorderSide(color: Colors.teal.shade700),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _saveConfig,
+                      icon: const Icon(Icons.save),
+                      label: const Text('Save Configuration'),
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        backgroundColor: Colors.teal.shade700,
+                        foregroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
             const SizedBox(height: 30),
           ],
         ),

@@ -270,6 +270,7 @@ class Campaign {
   final int totalSent;
   final int totalDelivered;
   final int totalFailed;
+  final int estimatedReach;
   final String createdAt;
 
   Campaign({
@@ -280,6 +281,7 @@ class Campaign {
     required this.totalSent,
     required this.totalDelivered,
     required this.totalFailed,
+    required this.estimatedReach,
     required this.createdAt,
   });
 
@@ -292,6 +294,7 @@ class Campaign {
       totalSent: (json['total_sent'] as num?)?.toInt() ?? 0,
       totalDelivered: (json['total_delivered'] as num?)?.toInt() ?? 0,
       totalFailed: (json['total_failed'] as num?)?.toInt() ?? 0,
+      estimatedReach: (json['estimated_reach'] as num?)?.toInt() ?? 0,
       createdAt: json['created_at'] as String? ?? '',
     );
   }
@@ -305,6 +308,7 @@ class Campaign {
       'total_sent': totalSent,
       'total_delivered': totalDelivered,
       'total_failed': totalFailed,
+      'estimated_reach': estimatedReach,
       'created_at': createdAt,
     };
   }

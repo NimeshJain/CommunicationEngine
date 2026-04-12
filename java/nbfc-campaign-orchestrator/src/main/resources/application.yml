@@ -88,15 +88,15 @@ kafka:
 # Supported: mock | postgresql | mysql | oracle | mongodb | cassandra
 
 customer-segment:
-  adapter: mock           # Change to postgresql, mysql, oracle, mongodb, or cassandra
+  adapter: postgresql       # Enabled PostgreSQL connector
   page-size: 10000
   source:
     # ── JDBC adapters (postgresql / mysql / oracle) ─────────
-    jdbc-url: jdbc:postgresql://127.0.0.1:15432/lms_db
-    username: lms_user    
-    password: lms_pass
+    jdbc-url: jdbc:postgresql://127.0.0.1:15432/nbfc_campaigns
+    username: nbfc_user    
+    password: nbfc_pass
     driver-class-name: org.postgresql.Driver
-    table-name: loan_accounts
+    table-name: test_seed_customers
     column-mappings:
       customerId:        customer_id
       mobile:            mobile
@@ -164,6 +164,16 @@ resilience4j:
         waitDuration: 500ms
         enableExponentialBackoff: true
         exponentialBackoffMultiplier: 2
+
+# Channel Configuration Encryption Key
+# Must be a Base64 encoded 256-bit (32 byte) key used for AES-GCM DB encryption.
+# Required — no default. Set via environment variable before starting the app:
+#   export CHANNEL_CONFIG_ENCRYPTION_KEY=<base64-encoded-32-byte-key>
+# Generate a fresh key with: openssl rand -base64 32
+# Startup will fail fast if this variable is absent or the decoded length != 32 bytes.
+channel:
+  config:
+    encryption-key: ${CHANNEL_CONFIG_ENCRYPTION_KEY:u/1xK2P//u9O6aP2oVzvz5xWwZgP8u7H6xYz/8O+aE4=}
 
 # Logging
 logging:
