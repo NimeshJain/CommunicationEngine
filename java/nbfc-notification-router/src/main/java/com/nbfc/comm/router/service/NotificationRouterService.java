@@ -2,6 +2,8 @@ package com.nbfc.comm.router.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nbfc.comm.router.adapter.email.SmtpEmailAdapter;
+import com.nbfc.comm.router.adapter.ivr.IvrAdapter;
 import com.nbfc.comm.router.adapter.sinch.SinchSmsAdapter;
 import com.nbfc.comm.router.adapter.sinch.SinchWhatsAppAdapter;
 import com.nbfc.comm.router.domain.NotificationEvent;
@@ -26,6 +28,8 @@ public class NotificationRouterService {
 
     private final SinchSmsAdapter           smsAdapter;
     private final SinchWhatsAppAdapter      whatsAppAdapter;
+    private final SmtpEmailAdapter          emailAdapter;
+    private final IvrAdapter                ivrAdapter;
     private final NotificationLogRepository logRepo;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper              objectMapper;
@@ -73,6 +77,8 @@ public class NotificationRouterService {
         return switch (event.getChannel().toLowerCase()) {
             case "sms"      -> sendSms(event);
             case "whatsapp" -> sendWhatsApp(event);
+            case "email"    -> sendEmail(event);
+            case "ivr"      -> sendIvr(event);
             default -> {
                 log.warn("[ROUTER] Unsupported channel={} for customerId={} — skipping",
                     event.getChannel(), event.getCustomerId());
@@ -92,6 +98,24 @@ public class NotificationRouterService {
             ? event.getPersonalizationData() : Map.of();
         String metadata = event.getEventId() != null ? event.getEventId() : UUID.randomUUID().toString();
         return whatsAppAdapter.sendWhatsApp(event.getMobile(), event.getTemplateId(), params, metadata);
+    }
+
+    private String sendEmail(NotificationEvent event) {
+        if (event.getEmail() == null || event.getEmail().isBlank()) {
+            log.warn("[ROUTER] Email channel requested but no email address for customerId={}",
+                event.getCustomerId());
+            return "NO_EMAIL_ADDRESS";
+        }
+        return emailAdapter.sendEmail(event);
+    }
+
+    private String sendIvr(NotificationEvent event) {
+        if (event.getMobile() == null || event.getMobile().isBlank()) {
+            log.warn("[ROUTER] IVR channel requested but no mobile number for customerId={}",
+                event.getCustomerId());
+            return "NO_MOBILE_NUMBER";
+        }
+        return ivrAdapter.makeCall(event);
     }
 
     // ── SMS Body Builder ───────────────────────────────────────────────────

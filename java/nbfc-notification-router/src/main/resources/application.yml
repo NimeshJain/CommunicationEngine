@@ -6,7 +6,7 @@ spring:
     name: nbfc-notification-router
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/nbfc_campaigns
+    url: jdbc:postgresql://localhost:15432/nbfc_campaigns
     username: nbfc_user
     password: nbfc_pass
     driver-class-name: org.postgresql.Driver
@@ -59,11 +59,39 @@ spring:
       ack-mode: manual
       concurrency: 10
 
+  # ── Email (SMTP) ───────────────────────────────────────────────────────────
+  # Switch host/port/credentials for your provider:
+  #   SendGrid  → host: smtp.sendgrid.net, port: 587, username: apikey, password: <SG.xxx>
+  #   Mailgun   → host: smtp.mailgun.org,  port: 587, username: <MG user>, password: <MG key>
+  #   Local dev → host: localhost,         port: 1025 (MailHog / MailPit)
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS:false}
+        debug: false
+
 kafka:
   topics:
     outbound: comm.notification.outbound
     status: comm.notification.status
     dlq: comm.notification.dlq
+
+# ── Channel Config Encryption ──────────────────────────────────────────────────
+# Must match the key set in the orchestrator service.
+# Generate a fresh key: openssl rand -base64 32
+# The router uses this key ONLY to decrypt configs read from the shared
+# channel_configs table. Adapters source live credentials from there.
+channel:
+  config:
+    encryption-key: ${CHANNEL_CONFIG_ENCRYPTION_KEY:u/1xK2P//u9O6aP2oVzvz5xWwZgP8u7H6xYz/8O+aE4=}
+    cache-ttl-seconds: 60   # Redis TTL for decrypted config; flush via POST /v1/admin/config-cache/flush/{channel}
 
 sinch:
   sms:
@@ -79,6 +107,11 @@ sinch:
     base-url: https://us.conversation.api.sinch.com/v1
   webhook:
     secret: ${SINCH_WEBHOOK_SECRET:test-webhook-secret}
+
+email:
+  sender:
+    address: ${EMAIL_SENDER_ADDRESS:notifications@nbfc.internal}
+    name: ${EMAIL_SENDER_NAME:NBFC Notifications}
 
 # SpringDoc / Swagger UI
 springdoc:
@@ -103,6 +136,22 @@ resilience4j:
         sliding-window-type: COUNT_BASED
         minimum-number-of-calls: 5
       sinch-wa:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 5
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        minimum-number-of-calls: 5
+      smtp-email:
+        sliding-window-size: 10
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 60s
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        minimum-number-of-calls: 5
+      exotel-ivr:
         sliding-window-size: 10
         failure-rate-threshold: 50
         wait-duration-in-open-state: 30s

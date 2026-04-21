@@ -17,7 +17,8 @@ import java.util.Map;
 
 /**
  * Admin controller for dynamic data source management.
- * Allows operators to switch, test, and update data source configurations without redeployment.
+ * Allows operators to switch, test, and update data source configurations
+ * without redeployment.
  */
 @Slf4j
 @RestController
@@ -34,7 +35,7 @@ public class AdminController {
     @Operation(summary = "Get current active data source configuration and status")
     public ResponseEntity<Map<String, Object>> getDataSourceStatus() {
         SegmentSourceConfig config = configService.getActiveConfig();
-        
+
         boolean connected = false;
         String connectionError = null;
         int estimatedRecords = 0;
@@ -51,20 +52,22 @@ public class AdminController {
         response.put("connected", connected);
         response.put("estimated_total_records", estimatedRecords);
         response.put("last_checked", Instant.now().toString());
-        if (connectionError != null) response.put("connection_error", connectionError);
+        if (connectionError != null)
+            response.put("connection_error", connectionError);
 
         Map<String, Object> maskedDetails = new LinkedHashMap<>();
         config.getConnectionDetails().forEach((k, v) -> {
-            if (isSecretKey(k)) maskedDetails.put(k, maskSecret(v));
-            else maskedDetails.put(k, v);
+            if (isSecretKey(k))
+                maskedDetails.put(k, maskSecret(v));
+            else
+                maskedDetails.put(k, v);
         });
 
         response.put("config", Map.of(
-            "name", config.getName(),
-            "source_expression", config.getSourceExpression(),
-            "connection_details", maskedDetails,
-            "column_mappings", config.getColumnMappings()
-        ));
+                "name", config.getName(),
+                "source_expression", config.getSourceExpression(),
+                "connection_details", maskedDetails,
+                "column_mappings", config.getColumnMappings()));
 
         return ResponseEntity.ok(response);
     }
@@ -73,17 +76,17 @@ public class AdminController {
     @Operation(summary = "Update the active data source configuration")
     public ResponseEntity<SegmentSourceConfig> updateConfig(@RequestBody SegmentSourceConfig newConfig) {
         log.info("[ADMIN] Updating data source configuration: {}", newConfig.getName());
-        
+
         // Mark all others as inactive
         repository.findAll().forEach(c -> {
             c.setActive(false);
             repository.save(c);
         });
-        
+
         newConfig.setActive(true);
         SegmentSourceConfig saved = repository.save(newConfig);
         configService.clearCache(); // Force immediate reconnection
-        
+
         return ResponseEntity.ok(saved);
     }
 
@@ -111,8 +114,10 @@ public class AdminController {
     }
 
     private String maskSecret(String secret) {
-        if (secret == null) return null;
-        if (secret.length() <= 8) return "****";
+        if (secret == null)
+            return null;
+        if (secret.length() <= 8)
+            return "****";
         return secret.substring(0, 6) + "..." + secret.substring(secret.length() - 4);
     }
 }

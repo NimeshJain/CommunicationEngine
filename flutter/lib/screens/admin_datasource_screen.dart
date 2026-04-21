@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -79,7 +81,9 @@ class _AdminDataSourceScreenState extends State<AdminDataSourceScreen>
     _jdbcUrlCtrl.dispose(); _usernameCtrl.dispose(); _passwordCtrl.dispose();
     _tableNameCtrl.dispose(); _mongoUriCtrl.dispose(); _mongoDatabaseCtrl.dispose();
     _mongoCollectionCtrl.dispose(); _pageSizeCtrl.dispose();
-    for (final c in _mappingCtrl.values) c.dispose();
+    for (final c in _mappingCtrl.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -431,7 +435,7 @@ class _SetupTab extends StatelessWidget {
       children: [
 
         // ── Adapter type selection ──────────────────────────────────────
-        _Label('Active Adapter'),
+        const _Label('Active Adapter'),
         const SizedBox(height: 8),
         ..._adapters.map((rec) {
           final (value, icon, label, desc) = rec;
@@ -440,7 +444,7 @@ class _SetupTab extends StatelessWidget {
             duration: const Duration(milliseconds: 150),
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
-              color: selected ? AppTheme.primaryColor.withOpacity(0.06) : Colors.transparent,
+              color: selected ? AppTheme.primaryColor.withValues(alpha: 0.06) : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
                 color: selected ? AppTheme.primaryColor : Colors.grey.shade200,
@@ -470,7 +474,7 @@ class _SetupTab extends StatelessWidget {
 
           // ── JDBC fields ──────────────────────────────────────────────
           if (isJdbc) ...[
-            _Label('Connection Details'),
+            const _Label('Connection Details'),
             const SizedBox(height: 10),
             _Field(
               ctrl: jdbcUrlCtrl,
@@ -488,7 +492,7 @@ class _SetupTab extends StatelessWidget {
 
           // ── MongoDB fields ────────────────────────────────────────────
           if (isMongo) ...[
-            _Label('MongoDB Connection'),
+            const _Label('MongoDB Connection'),
             const SizedBox(height: 10),
             _Field(ctrl: mongoUriCtrl, label: 'MongoDB URI', hint: 'mongodb://host:27017', icon: Icons.link),
             const SizedBox(height: 12),

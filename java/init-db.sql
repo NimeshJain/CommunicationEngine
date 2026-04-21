@@ -325,4 +325,52 @@ FROM notification_logs n
 GROUP BY n.campaign_id, n.channel, n.touchpoint;
 
 \echo '>>> Views vw_campaign_summary and vw_notification_channel_stats created.'
+
+-- ============================================================
+-- TABLE: channel_configs
+-- DB-backed channel configuration with AES-encrypted secrets
+-- ============================================================
+CREATE TABLE IF NOT EXISTS channel_configs (
+    id          BIGSERIAL       PRIMARY KEY,
+    channel     VARCHAR(50)     NOT NULL UNIQUE,    -- sms | whatsapp | email | ivr | datasource
+    provider    VARCHAR(50),                        -- sinch | meta | smtp | api | mock | postgresql ...
+    config_json TEXT            NOT NULL DEFAULT '{}', -- AES-256-GCM encrypted JSON blob
+    is_active   BOOLEAN         NOT NULL DEFAULT TRUE,
+    created_at  TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ     NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_channel_configs_channel   ON channel_configs (channel);
+CREATE INDEX IF NOT EXISTS idx_channel_configs_active    ON channel_configs (is_active) WHERE is_active = TRUE;
+
+DROP TRIGGER IF EXISTS trg_channel_configs_updated_at ON channel_configs;
+CREATE TRIGGER trg_channel_configs_updated_at
+    BEFORE UPDATE ON channel_configs
+    FOR EACH ROW EXECUTE FUNCTION fn_set_updated_at();
+
+\echo '>>> Table channel_configs created.'
+
+-- ============================================================
+-- VIEW: vw_channel_analytics
+-- Per-channel delivery stats across all campaigns
+-- ============================================================
+CREATE OR REPLACE VIEW vw_channel_analytics AS
+SELECT
+    n.channel,
+    COUNT(*)                                                        AS total_sent,
+    SUM(CASE WHEN n.status = 'DELIVERED' THEN 1 ELSE 0 END)        AS delivered,
+    SUM(CASE WHEN n.status = 'FAILED'    THEN 1 ELSE 0 END)        AS failed,
+    SUM(CASE WHEN n.status IN ('SKIPPED','DND_BLOCKED','OPT_OUT') THEN 1 ELSE 0 END) AS skipped,
+    ROUND(
+        SUM(CASE WHEN n.status = 'DELIVERED' THEN 1 ELSE 0 END)::NUMERIC
+        / NULLIF(COUNT(*), 0) * 100, 2
+    )                                                               AS delivery_rate_pct,
+    ROUND(AVG(
+        EXTRACT(EPOCH FROM (n.delivered_at - n.sent_at)) * 1000
+    )::NUMERIC, 0)                                                  AS avg_delivery_ms
+FROM notification_logs n
+WHERE n.dry_run = FALSE
+GROUP BY n.channel;
+
+\echo '>>> View vw_channel_analytics created.'
 \echo '>>> NBFC Communication Engine DB initialization complete.'
