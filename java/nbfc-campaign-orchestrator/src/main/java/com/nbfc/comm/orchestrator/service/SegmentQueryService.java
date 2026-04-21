@@ -1,6 +1,7 @@
 package com.nbfc.comm.orchestrator.service;
 
 import com.nbfc.comm.orchestrator.domain.CustomerRecord;
+import com.nbfc.comm.orchestrator.domain.SegmentSourceConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -9,62 +10,47 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Thin façade over the active {@link CustomerSegmentAdapter}.
- *
- * <p>All data-fetch logic lives inside the adapter implementation selected by
- * {@code customer-segment.adapter} in {@code application.yml}. This service merely
- * logs, delegates, and provides a stable internal API for
- * {@link CampaignOrchestratorService} to call without caring which backend is active.
- *
- * <h3>Available adapters</h3>
- * <ul>
- *   <li>{@code mock}       — in-memory deterministic data (default, for local dev)</li>
- *   <li>{@code postgresql} — PostgreSQL source database</li>
- *   <li>{@code mysql}      — MySQL source database</li>
- *   <li>{@code oracle}     — Oracle 12c+ source database</li>
- *   <li>{@code mongodb}    — MongoDB source collection</li>
- *   <li>{@code cassandra}  — Apache Cassandra source keyspace</li>
- * </ul>
+ * Thin façade over the dynamic collection of {@link CustomerSegmentAdapter} implementations.
+ * Resolves the correct adapter at runtime based on the active configuration.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SegmentQueryService {
 
-    private final CustomerSegmentAdapter adapter;
+    private final List<CustomerSegmentAdapter> adapters;
+    private final SegmentConfigService configService;
 
-    /**
-     * Fetch a page of customers matching the given segment filters.
-     *
-     * @param segmentFilters key-value filter criteria (may be empty — fetch all)
-     * @param page           zero-based page index
-     * @param pageSize       maximum number of records per page
-     * @return list of matching {@link CustomerRecord}; empty signals end of data
-     */
-    public List<CustomerRecord> fetchCustomers(Map<String, String> segmentFilters,
-                                               int page, int pageSize) {
-        log.debug("[SEGMENT] fetchCustomers adapter={} page={} pageSize={} filters={}",
-                adapter.getName(), page, pageSize, segmentFilters);
-        return adapter.fetchCustomers(segmentFilters, page, pageSize);
+    public List<CustomerRecord> fetchCustomers(Map<String, String> segmentFilters, int page, int pageSize) {
+        SegmentSourceConfig config = configService.getActiveConfig();
+        CustomerSegmentAdapter adapter = getAdapter(config.getAdapterType());
+        log.debug("[SEGMENT] fetchCustomers adapter={} page={} pageSize={}", 
+                adapter.getName(), page, pageSize);
+        return adapter.fetchCustomers(segmentFilters, config, page, pageSize);
     }
 
-    /**
-     * Estimate the total number of customers matching the segment filters
-     * without fetching all rows. Used to populate {@code Campaign.estimatedReach}.
-     *
-     * @param segmentFilters key-value filter criteria
-     * @return approximate count of customers in the segment
-     */
     public int estimateSegmentSize(Map<String, String> segmentFilters) {
-        log.debug("[SEGMENT] estimateSegmentSize adapter={} filters={}",
-                adapter.getName(), segmentFilters);
-        return adapter.estimateSegmentSize(segmentFilters);
+        return estimateSegmentSize(segmentFilters, null);
     }
 
     /**
-     * Returns the name of the currently active adapter (for admin / observability).
+     * Overload for testing unsaved configurations during the admin "TEST" flow.
      */
+    public int estimateSegmentSize(Map<String, String> segmentFilters, SegmentSourceConfig customConfig) {
+        SegmentSourceConfig config = (customConfig != null) ? customConfig : configService.getActiveConfig();
+        CustomerSegmentAdapter adapter = getAdapter(config.getAdapterType());
+        log.debug("[SEGMENT] estimateSegmentSize adapter={} filters={}", adapter.getName(), segmentFilters);
+        return adapter.estimateSegmentSize(segmentFilters, config);
+    }
+
     public String getActiveAdapterName() {
-        return adapter.getName();
+        return configService.getActiveConfig().getAdapterType();
+    }
+
+    private CustomerSegmentAdapter getAdapter(String type) {
+        return adapters.stream()
+                .filter(a -> a.getName().equalsIgnoreCase(type))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("No adapter found for type: " + type));
     }
 }

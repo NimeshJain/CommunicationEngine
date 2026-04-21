@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/campaign_model.dart';
+import '../models/data_source_status.dart'; // Ensure this model exists or use Map
 
 class ApiException implements Exception {
   final String message;
@@ -14,7 +16,11 @@ class ApiException implements Exception {
 }
 
 class ApiService extends ChangeNotifier {
-  static const String baseUrl = 'http://localhost:8081';
+  static String get baseUrl {
+    if (kIsWeb) return 'http://localhost:8081';
+    // Use 10.0.2.2 for Android emulators, localhost for iOS simulators
+    return Platform.isAndroid ? 'http://10.0.2.2:8081' : 'http://localhost:8081';
+  }
 
   final http.Client _client;
 

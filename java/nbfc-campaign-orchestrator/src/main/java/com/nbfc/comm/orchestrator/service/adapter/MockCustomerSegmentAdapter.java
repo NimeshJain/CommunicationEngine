@@ -1,9 +1,9 @@
 package com.nbfc.comm.orchestrator.service.adapter;
 
 import com.nbfc.comm.orchestrator.domain.CustomerRecord;
+import com.nbfc.comm.orchestrator.domain.SegmentSourceConfig;
 import com.nbfc.comm.orchestrator.service.CustomerSegmentAdapter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -21,16 +21,9 @@ import java.util.stream.Collectors;
  * <p>Generates 50 realistic {@link CustomerRecord} objects covering a spread of
  * product types, geographies, risk grades, DPD buckets, and consent flags.
  * No external service or database is required.
- *
- * <p>Activate via {@code application.yml}:
- * <pre>
- * customer-segment:
- *   adapter: mock
- * </pre>
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "customer-segment.adapter", havingValue = "mock", matchIfMissing = true)
 public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
     private static final int MOCK_TOTAL = 50;
@@ -47,13 +40,13 @@ public class MockCustomerSegmentAdapter implements CustomerSegmentAdapter {
     }
 
     @Override
-    public int estimateSegmentSize(Map<String, String> filters) {
+    public int estimateSegmentSize(Map<String, String> filters, SegmentSourceConfig config) {
         log.debug("[MOCK] Estimating segment size for filters={}", filters);
         return (int) buildMockCustomers().stream().filter(c -> matchesFilters(c, filters)).count();
     }
 
     @Override
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
+    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
         log.debug("[MOCK] Fetching customers page={} pageSize={} filters={}", page, pageSize, filters);
 
         List<CustomerRecord> all = buildMockCustomers().stream()

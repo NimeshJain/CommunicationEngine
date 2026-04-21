@@ -1,17 +1,16 @@
 package com.nbfc.comm.orchestrator.service.adapter;
 
-import com.nbfc.comm.orchestrator.config.DataSourceAdapterProperties;
 import com.nbfc.comm.orchestrator.domain.CustomerRecord;
+import com.nbfc.comm.orchestrator.domain.SegmentSourceConfig;
 import com.nbfc.comm.orchestrator.service.CustomerSegmentAdapter;
+import com.nbfc.comm.orchestrator.service.SegmentConfigService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-import jakarta.annotation.PostConstruct;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -21,105 +20,84 @@ import java.util.*;
 /**
  * Production adapter that reads the eligible customer pool from a <strong>MySQL</strong>
  * source database.
- *
- * <h3>Activation</h3>
- * <pre>
- * customer-segment:
- *   adapter: mysql
- *   source:
- *     jdbc-url:         jdbc:mysql://host:3306/lms_db
- *     username:         lms_user
- *     password:         lms_pass
- *     driver-class-name: com.mysql.cj.jdbc.Driver
- *     table-name:       loan_accounts
- * </pre>
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "customer-segment.adapter", havingValue = "mysql")
+@RequiredArgsConstructor
 public class MySqlCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
-    private final DataSourceAdapterProperties props;
-    private JdbcTemplate jdbc;
-
-    public MySqlCustomerSegmentAdapter(DataSourceAdapterProperties props) {
-        this.props = props;
-    }
-
-    @PostConstruct
-    void init() {
-        DataSourceAdapterProperties.Source src = props.getSource();
-        DriverManagerDataSource ds = new DriverManagerDataSource();
-        ds.setDriverClassName(StringUtils.hasText(src.getDriverClassName())
-                ? src.getDriverClassName() : "com.mysql.cj.jdbc.Driver");
-        ds.setUrl(src.getJdbcUrl());
-        ds.setUsername(src.getUsername());
-        ds.setPassword(src.getPassword());
-        this.jdbc = new JdbcTemplate(ds);
-        log.info("[MYSQL-ADAPTER] Initialised. table={} url={}", src.getTableName(), src.getJdbcUrl());
-    }
+    private final SegmentConfigService configService;
 
     @Override
     public String getName() { return "mysql"; }
 
     @Override
-    public int estimateSegmentSize(Map<String, String> filters) {
-        WhereClause wc = buildWhere(filters);
-        String sql = "SELECT COUNT(*) FROM `" + props.getSource().getTableName() + "`" + wc.sql;
+    public int estimateSegmentSize(Map<String, String> filters, SegmentSourceConfig config) {
+        SegmentSourceConfig cfg = (config != null) ? config : configService.getActiveConfig();
+        JdbcTemplate jdbc = configService.getJdbcTemplate(cfg);
+
+        WhereClause wc = buildWhere(filters, cfg);
+        String sql = "SELECT COUNT(*) FROM `" + cfg.getSourceExpression() + "`" + wc.sql;
+
         log.debug("[MYSQL] estimateSegmentSize sql={}", sql);
         Integer count = jdbc.queryForObject(sql, Integer.class, wc.params.toArray());
         return count != null ? count : 0;
     }
 
     @Override
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
-        WhereClause wc = buildWhere(filters);
+    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
+        SegmentSourceConfig cfg = (config != null) ? config : configService.getActiveConfig();
+        JdbcTemplate jdbc = configService.getJdbcTemplate(cfg);
+
+        WhereClause wc = buildWhere(filters, cfg);
         List<Object> params = new ArrayList<>(wc.params);
         params.add(pageSize);
         params.add((long) page * pageSize);
-        String sql = "SELECT * FROM `" + props.getSource().getTableName() + "`"
+
+        String sql = "SELECT * FROM `" + cfg.getSourceExpression() + "`"
                 + wc.sql + " LIMIT ? OFFSET ?";
+
         log.debug("[MYSQL] fetchCustomers page={} pageSize={}", page, pageSize);
-        return jdbc.query(sql, new CustomerRowMapper(props.getSource()), params.toArray());
+        return jdbc.query(sql, new CustomerRowMapper(cfg), params.toArray());
     }
 
-    private WhereClause buildWhere(Map<String, String> filters) {
+    private WhereClause buildWhere(Map<String, String> filters, SegmentSourceConfig config) {
         if (filters == null || filters.isEmpty()) return new WhereClause("", List.of());
-        DataSourceAdapterProperties.Source src = props.getSource();
+        
         StringBuilder sb = new StringBuilder(" WHERE 1=1");
         List<Object> params = new ArrayList<>();
+
         filters.forEach((key, value) -> {
             if (!StringUtils.hasText(value)) return;
-            switch (key) {
-                case "product_type" -> { sb.append(" AND `").append(src.col("productType")).append("` = ?"); params.add(value); }
-                case "loan_status"  -> { sb.append(" AND `").append(src.col("loanStatus")).append("` = ?"); params.add(value); }
-                case "geography"    -> { sb.append(" AND `").append(src.col("geography")).append("` = ?"); params.add(value); }
-                case "branch"       -> { sb.append(" AND `").append(src.col("branchCode")).append("` = ?"); params.add(value); }
-                case "risk_grade"   -> { sb.append(" AND `").append(src.col("riskGrade")).append("` = ?"); params.add(value); }
-                case "dpd_bucket"   -> appendDpdFilter(sb, params, value, src);
-                case "loan_amount"  -> appendLoanAmountFilter(sb, params, value, src);
-                default -> { /* ignored */ }
+            String physicalCol = col(config, key.contains("_") ? toCamelCase(key) : key);
+            
+            if ("dpd_bucket".equalsIgnoreCase(key)) {
+                appendDpdFilter(sb, params, value, config);
+            } else if ("loan_amount".equalsIgnoreCase(key)) {
+                appendLoanAmountFilter(sb, params, value, config);
+            } else {
+                sb.append(" AND `").append(physicalCol).append("` = ?");
+                params.add(value);
             }
         });
         return new WhereClause(sb.toString(), params);
     }
 
     private void appendDpdFilter(StringBuilder sb, List<Object> params, String bucket,
-                                  DataSourceAdapterProperties.Source src) {
-        String col = "`" + src.col("currentDpd") + "`";
+                                  SegmentSourceConfig config) {
+        String col = "`" + col(config, "currentDpd") + "`";
         switch (bucket) {
             case "0"    -> { sb.append(" AND ").append(col).append(" = ?"); params.add(0); }
             case "1-30" -> { sb.append(" AND ").append(col).append(" BETWEEN ? AND ?"); params.add(1); params.add(30); }
             case "31-60"-> { sb.append(" AND ").append(col).append(" BETWEEN ? AND ?"); params.add(31); params.add(60); }
             case "61-90"-> { sb.append(" AND ").append(col).append(" BETWEEN ? AND ?"); params.add(61); params.add(90); }
             case "90+"  -> { sb.append(" AND ").append(col).append(" > ?"); params.add(90); }
-            default -> log.warn("[MYSQL] Unknown dpd_bucket={}", bucket);
         }
     }
 
     private void appendLoanAmountFilter(StringBuilder sb, List<Object> params, String range,
-                                         DataSourceAdapterProperties.Source src) {
-        String col = "`" + src.col("outstandingAmount") + "`";
+                                         SegmentSourceConfig config) {
+        String col = "`" + col(config, "outstandingAmount") + "`";
         String[] parts = range.split("-");
         if (parts.length == 2) {
             try {
@@ -132,36 +110,51 @@ public class MySqlCustomerSegmentAdapter implements CustomerSegmentAdapter {
         }
     }
 
+    private String col(SegmentSourceConfig config, String logicalName) {
+        return config.getColumnMappings().getOrDefault(logicalName, logicalName);
+    }
+
+    private String toCamelCase(String s) {
+        StringBuilder sb = new StringBuilder();
+        boolean nextUpper = false;
+        for (char c : s.toCharArray()) {
+            if (c == '_') nextUpper = true;
+            else { sb.append(nextUpper ? Character.toUpperCase(c) : c); nextUpper = false; }
+        }
+        return sb.toString();
+    }
+
     private record WhereClause(String sql, List<Object> params) {}
 
     private static class CustomerRowMapper implements RowMapper<CustomerRecord> {
-        private final DataSourceAdapterProperties.Source src;
-        CustomerRowMapper(DataSourceAdapterProperties.Source src) { this.src = src; }
+        private final SegmentSourceConfig config;
+        CustomerRowMapper(SegmentSourceConfig config) { this.config = config; }
 
         @Override
         public CustomerRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
             return CustomerRecord.builder()
-                    .customerId(safeStr(rs, src.col("customerId")))
-                    .mobile(safeStr(rs, src.col("mobile")))
-                    .email(safeStr(rs, src.col("email")))
-                    .activeLoanId(safeStr(rs, src.col("activeLoanId")))
-                    .emiAmount(safeDec(rs, src.col("emiAmount")))
-                    .nextDueDate(safeDate(rs, src.col("nextDueDate")))
-                    .outstandingAmount(safeDec(rs, src.col("outstandingAmount")))
-                    .currentDpd(safeInt(rs, src.col("currentDpd")))
-                    .smsConsent(safeBool(rs, src.col("smsConsent")))
-                    .whatsappConsent(safeBool(rs, src.col("whatsappConsent")))
-                    .emailConsent(safeBool(rs, src.col("emailConsent")))
-                    .pushConsent(safeBool(rs, src.col("pushConsent")))
-                    .ivrConsent(safeBool(rs, src.col("ivrConsent")))
-                    .isDnd(safeBool(rs, src.col("isDnd")))
-                    .riskGrade(safeStr(rs, src.col("riskGrade")))
-                    .branchCode(safeStr(rs, src.col("branchCode")))
-                    .productType(safeStr(rs, src.col("productType")))
-                    .loanStatus(safeStr(rs, src.col("loanStatus")))
-                    .geography(safeStr(rs, src.col("geography")))
+                    .customerId(safeStr(rs, col("customerId")))
+                    .mobile(safeStr(rs, col("mobile")))
+                    .email(safeStr(rs, col("email")))
+                    .activeLoanId(safeStr(rs, col("activeLoanId")))
+                    .emiAmount(safeDec(rs, col("emiAmount")))
+                    .nextDueDate(safeDate(rs, col("nextDueDate")))
+                    .outstandingAmount(safeDec(rs, col("outstandingAmount")))
+                    .currentDpd(safeInt(rs, col("currentDpd")))
+                    .smsConsent(safeBool(rs, col("smsConsent")))
+                    .whatsappConsent(safeBool(rs, col("whatsappConsent")))
+                    .emailConsent(safeBool(rs, col("emailConsent")))
+                    .pushConsent(safeBool(rs, col("pushConsent")))
+                    .ivrConsent(safeBool(rs, col("ivrConsent")))
+                    .isDnd(safeBool(rs, col("isDnd")))
+                    .riskGrade(safeStr(rs, col("riskGrade")))
+                    .branchCode(safeStr(rs, col("branchCode")))
+                    .productType(safeStr(rs, col("productType")))
+                    .loanStatus(safeStr(rs, col("loanStatus")))
+                    .geography(safeStr(rs, col("geography")))
                     .build();
         }
+        private String col(String l) { return config.getColumnMappings().getOrDefault(l, l); }
         private String safeStr(ResultSet rs, String c)  { try { return rs.getString(c); }    catch (Exception e) { return null; } }
         private BigDecimal safeDec(ResultSet rs, String c)  { try { return rs.getBigDecimal(c); } catch (Exception e) { return null; } }
         private Boolean safeBool(ResultSet rs, String c) { try { boolean v = rs.getBoolean(c); return rs.wasNull() ? null : v; } catch (Exception e) { return null; } }
