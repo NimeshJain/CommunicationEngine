@@ -10,12 +10,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
-<<<<<<< HEAD
  * Production adapter for <strong>Apache Cassandra</strong>.
  * Requires implementation using CassandraOperations.
-=======
- * Production adapter that reads eligible customers from the Apache Cassandra
- * {@code nbfc_customers} keyspace.
  *
  * <p>Activate via {@code application.yml}:
  * <pre>
@@ -52,76 +48,28 @@ import java.util.Map;
  * CREATE INDEX ON nbfc_customers.customers (geography);
  * CREATE INDEX ON nbfc_customers.customers (product_type);
  * </pre>
- *
- * <h3>Pagination strategy</h3>
- * Uses Cassandra driver token-range paging so the fan-out loop never loads all
- * 20M rows into memory.  Each {@link #fetchCustomers} call advances the paging
- * state by one page of {@code pageSize} rows.
- *
- * <h3>Note — wire up before going live</h3>
- * <ol>
- *   <li>Inject {@code CassandraOperations} or a Spring Data Cassandra repository.</li>
- *   <li>Build a CQL SELECT with ALLOW FILTERING or materialized views keyed on the
- *       most selective segment dimension (e.g. {@code loan_status}, {@code geography}).</li>
- *   <li>Map each {@code Row} to {@link CustomerRecord} using the helper below.</li>
- *   <li>Implement {@link #estimateSegmentSize} using a pre-computed count kept in
- *       Redis or a Cassandra summary table — avoid full-table COUNT queries.</li>
- * </ol>
->>>>>>> db0bd36f7b3dbdcb4f9cc4b6db85e1c550153ca1
  */
 @Slf4j
 @Component
 public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
 
-<<<<<<< HEAD
     @Override
     public String getName() { return "cassandra"; }
-=======
+
     // Note: inject CassandraOperations when wiring production
     // private final CassandraOperations cassandraOps;
->>>>>>> db0bd36f7b3dbdcb4f9cc4b6db85e1c550153ca1
 
     @Override
     public int estimateSegmentSize(Map<String, String> filters, SegmentSourceConfig config) {
         log.warn("[CASSANDRA] estimateSegmentSize not yet implemented.");
-        throw new UnsupportedOperationException("Cassandra adapter is not yet implemented.");
-    }
-
-    @Override
-<<<<<<< HEAD
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
-        log.warn("[CASSANDRA] fetchCustomers not yet implemented.");
-        throw new UnsupportedOperationException("Cassandra adapter is not yet implemented.");
-    }
-=======
-    public int estimateSegmentSize(Map<String, String> filters) {
-        log.info("[CASSANDRA] estimateSegmentSize called with filters={}", filters);
-        // Note: implement — example:
-        // String cql = "SELECT segment_count FROM nbfc_customers.segment_estimates WHERE filter_key = ?";
-        // return cassandraOps.queryForObject(cql, Integer.class, buildFilterKey(filters));
         throw new UnsupportedOperationException(
                 "CassandraCustomerSegmentAdapter.estimateSegmentSize not implemented yet. " +
                 "Set customer-segment.adapter=mock for local development.");
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Implementation note: use the DataStax driver's {@code PagingState} to
-     * efficiently page through large result sets without offset-based pagination,
-     * which degrades on Cassandra for large offsets.
-     */
     @Override
-    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, int page, int pageSize) {
+    public List<CustomerRecord> fetchCustomers(Map<String, String> filters, SegmentSourceConfig config, int page, int pageSize) {
         log.info("[CASSANDRA] fetchCustomers page={} pageSize={} filters={}", page, pageSize, filters);
-        // Note: implement — example:
-        // SimpleStatement stmt = SimpleStatement.newInstance(
-        //     buildCql(filters))
-        //     .setPageSize(pageSize);
-        // ResultSet rs = cassandraOps.getCqlOperations().queryForResultSet(stmt);
-        // return StreamSupport.stream(rs.spliterator(), false)
-        //     .map(this::mapRow)
-        //     .collect(Collectors.toList());
         throw new UnsupportedOperationException(
                 "CassandraCustomerSegmentAdapter.fetchCustomers not implemented yet. " +
                 "Set customer-segment.adapter=mock for local development.");
@@ -157,5 +105,4 @@ public class CassandraCustomerSegmentAdapter implements CustomerSegmentAdapter {
                 .build();
     }
     */
->>>>>>> db0bd36f7b3dbdcb4f9cc4b6db85e1c550153ca1
 }

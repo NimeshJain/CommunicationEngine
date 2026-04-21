@@ -95,6 +95,7 @@ public class MongoDbCustomerSegmentAdapter implements CustomerSegmentAdapter {
             case "31-60" -> list.add(Criteria.where(field).gte(31).lte(60));
             case "61-90" -> list.add(Criteria.where(field).gte(61).lte(90));
             case "90+"   -> list.add(Criteria.where(field).gt(90));
+            default      -> log.warn("[MONGODB] Unknown DPD bucket: {}", bucket);
         }
     }
 
@@ -161,7 +162,7 @@ public class MongoDbCustomerSegmentAdapter implements CustomerSegmentAdapter {
         Object v = doc.get(key);
         if (v instanceof Boolean b) return b;
         if (v instanceof Number n) return n.intValue() != 0;
-        return null;
+        return false;
     }
     private Integer docInt(Document doc, String key)   {
         Object v = doc.get(key);
